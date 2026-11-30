@@ -506,7 +506,7 @@ holder.binding.apply {
                 val prefsNovas = context.getSharedPreferences("novas_entregas_ids", Context.MODE_PRIVATE)
                 val novasIds = prefsNovas.getStringSet("ids", emptySet()) ?: emptySet()
                 val statusText = t.status?.replace('_', ' ')?.uppercase() ?: ""
-                val isNew = novasIds.contains(t.id.toString())
+                val isNew = novasIds.contains(t.id.toString()) && t.status == "pendente"
                 if (isNew) {
                     tvStatus.text = "NOVA ENTREGA -> $statusText"
                     tvStatus.setTextColor(context.resources.getColor(R.color.warning, null))
