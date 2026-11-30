@@ -37,6 +37,7 @@ import com.jbfer.entregador.databinding.FragmentTasksBinding
 import com.jbfer.entregador.databinding.ItemTarefaBinding
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -106,6 +107,13 @@ class TasksFragment : Fragment() {
             popup.show()
         }
         loadTasks()
+        // Polling automatico a cada 15s para detectar novas entregas
+        lifecycleScope.launch {
+            while (true) {
+                delay(15000)
+                loadTasks()
+            }
+        }
     }
 
     private fun setUiState(loading: Boolean, empty: Boolean) {
@@ -491,12 +499,14 @@ holder.binding.apply {
                 if (isNew) {
                     val spannable = android.text.SpannableString("NOVA ENTREGA -> $statusText")
                     val novaColor = context.resources.getColor(R.color.warning, null)
+                    val statusColorVal = statusColor(context, t.status)
                     spannable.setSpan(android.text.style.ForegroundColorSpan(novaColor), 0, "NOVA ENTREGA".length, android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    spannable.setSpan(android.text.style.ForegroundColorSpan(statusColorVal), "NOVA ENTREGA -> ".length, spannable.length, android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
                     tvStatus.text = spannable
                 } else {
                     tvStatus.text = statusText
+                    tvStatus.setTextColor(statusColor(context, t.status))
                 }
-                tvStatus.setTextColor(statusColor(context, t.status))
                 root.setOnClickListener { onClick(t, root) }
             holder.itemView.visibility = if (hiddenIds.contains(t.id)) View.GONE else View.VISIBLE
             }
