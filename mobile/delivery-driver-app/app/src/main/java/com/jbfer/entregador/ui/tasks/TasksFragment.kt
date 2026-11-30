@@ -107,13 +107,19 @@ class TasksFragment : Fragment() {
             popup.show()
         }
         loadTasks()
-        // Polling automatico a cada 15s para detectar novas entregas
-        lifecycleScope.launch {
-            while (true) {
-                delay(15000)
+        // Recarrega apenas quando o servico detecta novas entregas
+        val receiver = object : android.content.BroadcastReceiver() {
+            override fun onReceive(context: android.content.Context?, intent: android.content.Intent?) {
                 loadTasks()
             }
         }
+        val filter = android.content.IntentFilter("com.jbfer.entregador.NOVA_ENTREGA")
+        requireContext().registerReceiver(receiver, filter, android.content.Context.RECEIVER_NOT_EXPORTED)
+        viewLifecycleOwner.lifecycle.addObserver(object : androidx.lifecycle.DefaultLifecycleObserver {
+            override fun onDestroy(owner: androidx.lifecycle.LifecycleOwner) {
+                try { requireContext().unregisterReceiver(receiver) } catch (e: Exception) { }
+            }
+        })
     }
 
     private fun setUiState(loading: Boolean, empty: Boolean) {

@@ -61,6 +61,8 @@ class NovasEntregasService : Service() {
                         prefsNovas.edit().putStringSet("ids", existing + novas.map { it.id.toString() }).apply()
                         emitirNotificacao(novas)
                         saveIds(ids)
+                        // Envia broadcast para recarregar a tela de tarefas
+                        sendBroadcast(Intent("com.jbfer.entregador.NOVA_ENTREGA"))
                     } else if (saved != ids) {
                         saveIds(ids)
                     }
