@@ -490,7 +490,7 @@ holder.binding.apply {
                 val isNew = novasIds.contains(t.id.toString())
                 if (isNew) {
                     val spannable = android.text.SpannableString("NOVA ENTREGA -> $statusText")
-                    val novaColor = resources.getColor(R.color.warning, null)
+                    val novaColor = context.resources.getColor(R.color.warning, null)
                     spannable.setSpan(android.text.style.ForegroundColorSpan(novaColor), 0, "NOVA ENTREGA".length, android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
                     tvStatus.text = spannable
                 } else {
