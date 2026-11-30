@@ -47,6 +47,19 @@ class HomeActivity : AppCompatActivity() {
         // Solicita permissões de localização (inclui segundo plano) e inicia o rastreamento
         requestLocationPermission()
 
+        // Navega para tarefas se veio da notificacao
+        if (intent?.getStringExtra("navigate_to") == "tasks") {
+            changeFragment(TasksFragment())
+        }
+
+        // Escuta broadcast para navegar para tarefas automaticamente
+        val navReceiver = object : android.content.BroadcastReceiver() {
+            override fun onReceive(context: android.content.Context?, i: android.content.Intent?) {
+                changeFragment(TasksFragment())
+            }
+        }
+        registerReceiver(navReceiver, android.content.IntentFilter("com.jbfer.entregador.NAVEGAR_TAREFAS"), android.content.Context.RECEIVER_NOT_EXPORTED)
+
         // Inicia o monitoramento de novas entregas
         NovasEntregasService.start(this)
 

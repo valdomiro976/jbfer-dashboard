@@ -63,6 +63,7 @@ class NovasEntregasService : Service() {
                         saveIds(ids)
                         // Envia broadcast para recarregar a tela de tarefas
                         sendBroadcast(Intent("com.jbfer.entregador.NOVA_ENTREGA"))
+                        sendBroadcast(Intent("com.jbfer.entregador.NAVEGAR_TAREFAS"))
                     } else if (saved != ids) {
                         saveIds(ids)
                     }
@@ -79,7 +80,10 @@ class NovasEntregasService : Service() {
         val titulo = if (novas.size == 1) "Nova entrega atribuída!" else "${novas.size} novas entregas atribuídas!"
         val texto = novas.joinToString(", ") { it.clienteNome ?: "Cliente" }
 
-        val intent = Intent(this, HomeActivity::class.java)
+        val intent = Intent(this, HomeActivity::class.java).apply {
+            putExtra("navigate_to", "tasks")
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
         val pendingIntent = PendingIntent.getActivity(
             this, 0, intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
