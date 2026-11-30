@@ -63,7 +63,8 @@ class NovasEntregasService : Service() {
                         saveIds(ids)
                         // Envia broadcast para recarregar a tela de tarefas
                         sendBroadcast(Intent("com.jbfer.entregador.NOVA_ENTREGA"))
-                        sendBroadcast(Intent("com.jbfer.entregador.NAVEGAR_TAREFAS"))
+                        // Seta flag para navegar para tarefas
+                        getSharedPreferences("nav_prefs", Context.MODE_PRIVATE).edit().putBoolean("navigate_tasks", true).apply()
                     } else if (saved != ids) {
                         saveIds(ids)
                     }

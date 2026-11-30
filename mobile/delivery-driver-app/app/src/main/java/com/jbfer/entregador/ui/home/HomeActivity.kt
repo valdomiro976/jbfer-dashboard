@@ -39,6 +39,15 @@ class HomeActivity : AppCompatActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        val prefs = getSharedPreferences("nav_prefs", Context.MODE_PRIVATE)
+        if (prefs.getBoolean("navigate_tasks", false)) {
+            prefs.edit().putBoolean("navigate_tasks", false).apply()
+            changeFragment(TasksFragment())
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityHomeBinding.inflate(layoutInflater)
@@ -52,13 +61,7 @@ class HomeActivity : AppCompatActivity() {
             changeFragment(TasksFragment())
         }
 
-        // Escuta broadcast para navegar para tarefas automaticamente
-        val navReceiver = object : android.content.BroadcastReceiver() {
-            override fun onReceive(context: android.content.Context?, i: android.content.Intent?) {
-                changeFragment(TasksFragment())
-            }
-        }
-        registerReceiver(navReceiver, android.content.IntentFilter("com.jbfer.entregador.NAVEGAR_TAREFAS"), android.content.Context.RECEIVER_NOT_EXPORTED)
+        // Navegacao para tarefas via flag (verificado no onResume)
 
         // Inicia o monitoramento de novas entregas
         NovasEntregasService.start(this)
