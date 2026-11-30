@@ -53,16 +53,22 @@ class HomeActivity : AppCompatActivity() {
         binding = ActivityHomeBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        // Escuta broadcast de nova entrega para navegar automaticamente
-        val navReceiver = object : android.content.BroadcastReceiver() {
-            override fun onReceive(context: android.content.Context?, intent: android.content.Intent?) {
-                changeFragment(TasksFragment())
-            }
-        }
-        registerReceiver(navReceiver, android.content.IntentFilter("com.jbfer.entregador.NOVA_ENTREGA"), android.content.Context.RECEIVER_NOT_EXPORTED)
-
         // Solicita permissões de localização (inclui segundo plano) e inicia o rastreamento
         requestLocationPermission()
+
+        // Verifica flag de navegacao a cada 2s (funciona mesmo com app aberto)
+        val handler = android.os.Handler(android.os.Looper.getMainLooper())
+        val checkNav = object : Runnable {
+            override fun run() {
+                val prefs = getSharedPreferences("nav_prefs", Context.MODE_PRIVATE)
+                if (prefs.getBoolean("navigate_tasks", false)) {
+                    prefs.edit().putBoolean("navigate_tasks", false).apply()
+                    changeFragment(TasksFragment())
+                }
+                handler.postDelayed(this, 2000)
+            }
+        }
+        handler.post(checkNav)
 
         // Navega para tarefas se veio da notificacao
         if (intent?.getStringExtra("navigate_to") == "tasks") {
