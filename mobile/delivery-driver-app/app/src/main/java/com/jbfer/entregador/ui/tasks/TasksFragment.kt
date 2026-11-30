@@ -111,6 +111,11 @@ class TasksFragment : Fragment() {
         val receiver = object : android.content.BroadcastReceiver() {
             override fun onReceive(context: android.content.Context?, intent: android.content.Intent?) {
                 loadTasks()
+                binding.recyclerTasks.post {
+                    if (tarefas.isNotEmpty()) {
+                        binding.recyclerTasks.scrollToPosition(tarefas.size - 1)
+                    }
+                }
             }
         }
         val filter = android.content.IntentFilter("com.jbfer.entregador.NOVA_ENTREGA")
