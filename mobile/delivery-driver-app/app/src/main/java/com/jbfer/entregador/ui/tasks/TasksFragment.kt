@@ -487,7 +487,7 @@ holder.binding.apply {
                 val prefsNovas = context.getSharedPreferences("novas_entregas_ids", Context.MODE_PRIVATE)
                 val novasIds = prefsNovas.getStringSet("ids", emptySet()) ?: emptySet()
                 val statusText = t.status?.replace('_', ' ')?.uppercase() ?: ""
-                tvStatus.text = if (novasIds.contains(t.id.toString())) "NOVA $statusText" else statusText
+                tvStatus.text = if (novasIds.contains(t.id.toString())) "NOVA ENTREGA -> $statusText" else statusText
                 tvStatus.setTextColor(statusColor(context, t.status))
                 root.setOnClickListener { onClick(t, root) }
             holder.itemView.visibility = if (hiddenIds.contains(t.id)) View.GONE else View.VISIBLE
