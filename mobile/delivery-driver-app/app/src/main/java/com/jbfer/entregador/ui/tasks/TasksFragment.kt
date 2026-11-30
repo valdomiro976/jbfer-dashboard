@@ -503,12 +503,9 @@ holder.binding.apply {
                 val statusText = t.status?.replace('_', ' ')?.uppercase() ?: ""
                 val isNew = novasIds.contains(t.id.toString())
                 if (isNew) {
-                    val spannable = android.text.SpannableString("NOVA ENTREGA -> $statusText")
-                    val novaColor = context.resources.getColor(R.color.warning, null)
-                    val statusColorVal = statusColor(context, t.status)
-                    spannable.setSpan(android.text.style.ForegroundColorSpan(novaColor), 0, "NOVA ENTREGA".length, android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-                    spannable.setSpan(android.text.style.ForegroundColorSpan(statusColorVal), "NOVA ENTREGA -> ".length, spannable.length, android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-                    tvStatus.text = spannable
+                    tvStatus.text = "NOVA ENTREGA -> $statusText"
+                    tvStatus.setTextColor(context.resources.getColor(R.color.warning, null))
+                    tvStatus.textSize = 12f
                 } else {
                     tvStatus.text = statusText
                     tvStatus.setTextColor(statusColor(context, t.status))
