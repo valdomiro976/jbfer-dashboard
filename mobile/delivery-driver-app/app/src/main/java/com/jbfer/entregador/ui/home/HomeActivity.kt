@@ -53,6 +53,14 @@ class HomeActivity : AppCompatActivity() {
         binding = ActivityHomeBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
+        // Escuta broadcast de nova entrega para navegar automaticamente
+        val navReceiver = object : android.content.BroadcastReceiver() {
+            override fun onReceive(context: android.content.Context?, intent: android.content.Intent?) {
+                changeFragment(TasksFragment())
+            }
+        }
+        registerReceiver(navReceiver, android.content.IntentFilter("com.jbfer.entregador.NOVA_ENTREGA"), android.content.Context.RECEIVER_NOT_EXPORTED)
+
         // Solicita permissões de localização (inclui segundo plano) e inicia o rastreamento
         requestLocationPermission()
 
