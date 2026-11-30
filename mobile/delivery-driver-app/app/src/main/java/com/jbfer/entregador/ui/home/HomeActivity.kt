@@ -20,6 +20,7 @@ import com.jbfer.entregador.databinding.ActivityHomeBinding
 import com.jbfer.entregador.data.api.SessionManager
 import com.jbfer.entregador.R
 import com.jbfer.entregador.services.LocationTrackingService
+import com.jbfer.entregador.services.NovasEntregasService
 import com.jbfer.entregador.ui.tasks.TasksFragment
 
 class HomeActivity : AppCompatActivity() {
@@ -45,6 +46,9 @@ class HomeActivity : AppCompatActivity() {
 
         // Solicita permissões de localização (inclui segundo plano) e inicia o rastreamento
         requestLocationPermission()
+
+        // Inicia o monitoramento de novas entregas
+        NovasEntregasService.start(this)
 
         // Solicita permissão de notificação (Android 13+) separadamente
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

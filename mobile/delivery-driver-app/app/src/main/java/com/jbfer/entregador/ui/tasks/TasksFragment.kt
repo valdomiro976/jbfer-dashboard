@@ -29,6 +29,7 @@ import com.jbfer.entregador.helpers.statusColor
 import com.jbfer.entregador.data.api.ApiClient
 import com.jbfer.entregador.data.api.SessionManager
 import com.jbfer.entregador.services.LocationTrackingService
+import com.jbfer.entregador.services.NovasEntregasService
 import com.jbfer.entregador.data.model.AtualizarRequest
 import com.jbfer.entregador.data.model.CoordenadasClienteRequest
 import com.jbfer.entregador.data.model.Tarefa
@@ -84,6 +85,7 @@ class TasksFragment : Fragment() {
                                 SessionManager.setLoggedOut(true)
                                 // Para o servico de GPS
                                 LocationTrackingService.stop(requireContext())
+                                NovasEntregasService.stop(requireContext())
                                 // Chama logout no backend
                                 try {
                                     withContext(Dispatchers.IO) {
