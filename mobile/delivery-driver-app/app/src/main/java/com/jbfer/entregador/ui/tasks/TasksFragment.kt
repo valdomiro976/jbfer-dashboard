@@ -151,6 +151,13 @@ class TasksFragment : Fragment() {
         return sb.toString().trimEnd('\n')
     }
 
+    private fun removerNova(id: Int) {
+        val prefs = requireContext().getSharedPreferences("novas_entregas_ids", Context.MODE_PRIVATE)
+        val set = (prefs.getStringSet("ids", emptySet()) ?: emptySet()).toMutableSet()
+        set.remove(id.toString())
+        prefs.edit().putStringSet("ids", set).apply()
+    }
+
     private fun showActionsDialog(tarefa: Tarefa, clickedView: View? = null) {
         val status = tarefa.status ?: ""
         val view = layoutInflater.inflate(R.layout.dialog_tarefa_acoes, null)
@@ -197,6 +204,7 @@ class TasksFragment : Fragment() {
                 val chip = view.findViewById<TextView>(R.id.tvDialogStatus)
                 chip.text = "EM TRANSITO"
                 chip.setTextColor(resources.getColor(R.color.accent, null))
+                removerNova(tarefa.id)
                 atualizarStatus(tarefa, "em_transito")
             }
         }
@@ -205,6 +213,7 @@ class TasksFragment : Fragment() {
                 val chip = view.findViewById<TextView>(R.id.tvDialogStatus)
                 chip.text = "ENTREGUE"
                 chip.setTextColor(resources.getColor(R.color.success, null))
+                removerNova(tarefa.id)
                 concluirEntrega(tarefa)
             }
         }
@@ -475,7 +484,10 @@ holder.binding.apply {
                 tvPagamento.text = t.pagamento?.let { "Pagamento: $it" } ?: "Pagamento: —"
                 val valor = "%.2f".format(t.valorTotal ?: 0.0)
                 tvValor.text = "R$ $valor"
-                tvStatus.text = t.status?.replace('_', ' ')?.uppercase() ?: ""
+                val prefsNovas = context.getSharedPreferences("novas_entregas_ids", Context.MODE_PRIVATE)
+                val novasIds = prefsNovas.getStringSet("ids", emptySet()) ?: emptySet()
+                val statusText = t.status?.replace('_', ' ')?.uppercase() ?: ""
+                tvStatus.text = if (novasIds.contains(t.id.toString())) "NOVA $statusText" else statusText
                 tvStatus.setTextColor(statusColor(context, t.status))
                 root.setOnClickListener { onClick(t, root) }
             holder.itemView.visibility = if (hiddenIds.contains(t.id)) View.GONE else View.VISIBLE

@@ -55,6 +55,10 @@ class NovasEntregasService : Service() {
                     val saved = getSavedIds()
                     val novas = tarefas.filter { it.id !in saved }
                     if (novas.isNotEmpty()) {
+                        // Salva IDs das novas entregas para exibir "NOVA" no status
+                        val prefsNovas = getSharedPreferences("novas_entregas_ids", Context.MODE_PRIVATE)
+                        val existing = prefsNovas.getStringSet("ids", emptySet()) ?: emptySet()
+                        prefsNovas.edit().putStringSet("ids", existing + novas.map { it.id.toString() }).apply()
                         emitirNotificacao(novas)
                         saveIds(ids)
                     } else if (saved != ids) {
