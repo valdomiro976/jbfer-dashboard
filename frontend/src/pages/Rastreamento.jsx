@@ -587,91 +587,91 @@ export function Rastreamento() {
               })}
             </div>
           )}
-        </div>
 
-        <div className="row space-between wrap" style={{ marginBottom: 16 }}>
-          <div className="row wrap" style={{ gap: 16 }}>
-            <div className="row">
-              <Radio size={18} color="var(--success)" />
-              <span className="fw-700">{comLocalizacao.length} entregadores localizados</span>
-            </div>
-            <div className="row">
-              <Store size={18} color="var(--accent)" />
-              <span className="fw-700">{entregasVisiveis} entregas no mapa</span>
-            </div>
-            <div className="row">
-              <Route size={18} color="var(--primary)" />
-              <span className="fw-700">
-                {rotas.reduce((n, r) => n + (r.localizacao ? r.destinos.filter((d) => d.lat != null && d.lng != null).length : 0), 0)} rotas
+          <div className="row space-between wrap" style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--border)' }}>
+            <div className="row wrap" style={{ gap: 16 }}>
+              <div className="row">
+                <Radio size={18} color="var(--success)" />
+                <span className="fw-700">{comLocalizacao.length} entregadores localizados</span>
+              </div>
+              <div className="row">
+                <Store size={18} color="var(--accent)" />
+                <span className="fw-700">{entregasVisiveis} entregas no mapa</span>
+              </div>
+              <div className="row">
+                <Route size={18} color="var(--primary)" />
+                <span className="fw-700">
+                  {rotas.reduce((n, r) => n + (r.localizacao ? r.destinos.filter((d) => d.lat != null && d.lng != null).length : 0), 0)} rotas
+                </span>
+              </div>
+              <span className="text-muted text-sm">
+                {atualizado ? <>Atualizado às {atualizado.toLocaleTimeString('pt-BR')}</> : ''}
               </span>
             </div>
-            <span className="text-muted text-sm">
-              {atualizado ? <>Atualizado às {atualizado.toLocaleTimeString('pt-BR')}</> : ''}
-            </span>
-          </div>
-          <div className="row wrap" style={{ gap: 16, alignItems: 'center' }}>
-            <label className="row" style={{ gap: 6, cursor: 'pointer' }}>
-              <input
-                type="checkbox"
-                checked={mostrarRotas}
-                onChange={(e) => setMostrarRotas(e.target.checked)}
-                style={{ accentColor: 'var(--accent)' }}
-              />
-              <span className="text-sm" style={{ fontWeight: 600 }}>Mostrar rotas</span>
-            </label>
+            <div className="row wrap" style={{ gap: 16, alignItems: 'center' }}>
+              <label className="row" style={{ gap: 6, cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={mostrarRotas}
+                  onChange={(e) => setMostrarRotas(e.target.checked)}
+                  style={{ accentColor: 'var(--accent)' }}
+                />
+                <span className="text-sm" style={{ fontWeight: 600 }}>Mostrar rotas</span>
+              </label>
 
-            {mostrarRotas && (
-              <>
-                <label className="row" style={{ gap: 6, cursor: 'pointer' }}>
-                  <input
-                    type="checkbox"
-                    checked={corPorEntregador}
-                    onChange={(e) => setCorPorEntregador(e.target.checked)}
-                    style={{ accentColor: 'var(--accent)' }}
-                  />
-                  <span className="text-sm">Cor por entregador</span>
-                </label>
-
-                {!corPorEntregador && (
-                  <label className="row" style={{ gap: 6, alignItems: 'center' }}>
-                    <span className="text-sm">Cor:</span>
-                    <div className="row" style={{ gap: 5 }}>
-                      {['#6366f1', '#8b5cf6', '#22d3ee', '#34d399', '#fbbf24', '#f87171', '#ec4899'].map((c) => (
-                        <button
-                          key={c}
-                          onClick={() => setCorRota(c)}
-                          title={c}
-                          style={{
-                            width: 20, height: 20, borderRadius: '50%', border: '2px solid ' + (corRota === c ? '#fff' : 'transparent'),
-                            background: c, cursor: 'pointer', padding: 0,
-                          }}
-                        />
-                      ))}
-                    </div>
+              {mostrarRotas && (
+                <>
+                  <label className="row" style={{ gap: 6, cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={corPorEntregador}
+                      onChange={(e) => setCorPorEntregador(e.target.checked)}
+                      style={{ accentColor: 'var(--accent)' }}
+                    />
+                    <span className="text-sm">Cor por entregador</span>
                   </label>
-                )}
 
-                <label className="row" style={{ gap: 6, cursor: 'pointer' }}>
-                  <input
-                    type="checkbox"
-                    checked={dashedRota}
-                    onChange={(e) => setDashedRota(e.target.checked)}
-                    style={{ accentColor: 'var(--accent)' }}
-                  />
-                  <span className="text-sm">Tracejada</span>
-                </label>
-              </>
-            )}
+                  {!corPorEntregador && (
+                    <label className="row" style={{ gap: 6, alignItems: 'center' }}>
+                      <span className="text-sm">Cor:</span>
+                      <div className="row" style={{ gap: 5 }}>
+                        {['#6366f1', '#8b5cf6', '#22d3ee', '#34d399', '#fbbf24', '#f87171', '#ec4899'].map((c) => (
+                          <button
+                            key={c}
+                            onClick={() => setCorRota(c)}
+                            title={c}
+                            style={{
+                              width: 20, height: 20, borderRadius: '50%', border: '2px solid ' + (corRota === c ? '#fff' : 'transparent'),
+                              background: c, cursor: 'pointer', padding: 0,
+                            }}
+                          />
+                        ))}
+                      </div>
+                    </label>
+                  )}
 
-            <label className="row" style={{ gap: 6, cursor: 'pointer' }}>
-              <input
-                type="checkbox"
-                checked={autoRefresh}
-                onChange={(e) => setAutoRefresh(e.target.checked)}
-                style={{ accentColor: 'var(--accent)' }}
-              />
-              <span className="text-sm">Auto (15s)</span>
-            </label>
+                  <label className="row" style={{ gap: 6, cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={dashedRota}
+                      onChange={(e) => setDashedRota(e.target.checked)}
+                      style={{ accentColor: 'var(--accent)' }}
+                    />
+                    <span className="text-sm">Tracejada</span>
+                  </label>
+                </>
+              )}
+
+              <label className="row" style={{ gap: 6, cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={autoRefresh}
+                  onChange={(e) => setAutoRefresh(e.target.checked)}
+                  style={{ accentColor: 'var(--accent)' }}
+                />
+                <span className="text-sm">Auto (15s)</span>
+              </label>
+            </div>
           </div>
         </div>
 
