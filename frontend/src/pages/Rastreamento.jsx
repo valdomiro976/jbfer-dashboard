@@ -3,8 +3,8 @@ import api from '../api/client'
 import { MapContainer, TileLayer, Marker, Popup, Tooltip, CircleMarker, Polyline, useMap } from 'react-leaflet'
 import L from 'leaflet'
 import { Topbar } from '../components/Topbar'
-import { Loader, formatDate, formatBRL } from '../components/utils'
-import { Truck, Radio, Store, MapPin, Route } from 'lucide-react'
+import { Loader, formatDate } from '../components/utils'
+import { Radio, Store, Route } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
 
 const customIcon = (color = '#6366f1') =>
@@ -24,16 +24,6 @@ const lojaIcon = () =>
     iconSize: [34, 34],
     iconAnchor: [17, 17],
     popupAnchor: [0, -18],
-  })
-
-// Marker para as vendas (clientes) — diferente do entregador
-const vendaIcon = () =>
-  L.divIcon({
-    className: 'custom-marker',
-    html: `<div style="width:28px;height:28px;border-radius:50%;background:#10b981;border:3px solid #fff;box-shadow:0 4px 12px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:14px;">🏪</div>`,
-    iconSize: [28, 28],
-    iconAnchor: [14, 14],
-    popupAnchor: [0, -16],
   })
 
 // Marker numerado da rota otimizada
@@ -106,23 +96,23 @@ function MapCapture({ mapRef }) {
   return null
 }
 
-// Enquadra múltiplos pontos (entregador + vendas) no mapa
-function FitBounds({ pontos }) {
+// Enquadra as entregas dos entregadores marcados (repete quando a seleção muda)
+function FitSelecao({ pontos, chave }) {
   const map = useMap()
-  const hasFitted = useRef(false)
+  const last = useRef('')
   useEffect(() => {
-    if (!pontos || pontos.length === 0) return
-    if (hasFitted.current) return
-    hasFitted.current = true
+    if (!chave || !pontos || pontos.length === 0) return
+    if (last.current === chave) return
+    last.current = chave
     const timer = setTimeout(() => {
       try {
         map.invalidateSize()
         const bounds = L.latLngBounds(pontos.map((p) => [Number(p[0]), Number(p[1])]))
-        map.fitBounds(bounds, { padding: [70, 70], maxZoom: 17, duration: 1 })
+        map.fitBounds(bounds, { padding: [70, 70], maxZoom: 16 })
       } catch { /* ignora bounds inválidos */ }
-    }, 500)
+    }, 250)
     return () => clearTimeout(timer)
-  }, [pontos, map])
+  }, [chave, pontos, map])
   return null
 }
 
@@ -135,6 +125,8 @@ export function Rastreamento() {
   const [otimizada, setOtimizada] = useState(null)
   const [otimizando, setOtimizando] = useState(false)
   const [otimId, setOtimId] = useState('')
+  const [cadastrados, setCadastrados] = useState([])
+  const [marcados, setMarcados] = useState([])
   const [mostrarRotas, setMostrarRotas] = useState(true)
   const [corRota, setCorRota] = useState('#6366f1')
   const [dashedRota, setDashedRota] = useState(false)
@@ -150,15 +142,24 @@ export function Rastreamento() {
 
   useEffect(() => {
     const v = searchParams.get('entregador')
-    if (v) { setSelecionadoId(Number(v)); setPopupTarget(Number(v)) }
+    if (v) {
+      const id = Number(v)
+      setSelecionadoId(id)
+      setPopupTarget(id)
+      setMarcados((atual) => (atual.includes(id) ? atual : [...atual, id]))
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams.toString()])
 
   // Escuta seleção de entregador no menu lateral
   useEffect(() => {
     const handler = (e) => {
-      const id = e.detail
-      if (id) { setSelecionadoId(Number(id)); setPopupTarget(Number(id)) }
+      const id = Number(e.detail)
+      if (id) {
+        setSelecionadoId(id)
+        setPopupTarget(id)
+        setMarcados((atual) => (atual.includes(id) ? atual : [...atual, id]))
+      }
     }
     window.addEventListener('entregador:selecionado', handler)
     return () => window.removeEventListener('entregador:selecionado', handler)
@@ -199,10 +200,32 @@ export function Rastreamento() {
     }
   }
 
-  // Otimiza a ordem de visita das entregas ativas do entregador
-  const otimizarRota = async () => {
-    if (!otimId) return
-    const rota = rotas.find((r) => r.entregador.id === Number(otimId))
+  const loadCadastrados = async () => {
+    try {
+      const { data } = await api.get('/entregas/entregadores')
+      setCadastrados(data.dados || [])
+    } catch (e) {
+      console.error('Erro ao carregar entregadores:', e)
+    }
+  }
+
+  const alternarEntregador = (id) => {
+    const n = Number(id)
+    setMarcados((atual) => {
+      if (atual.includes(n)) {
+        if (Number(otimId) === n) setOtimizada(null)
+        return atual.filter((x) => x !== n)
+      }
+      return [...atual, n]
+    })
+  }
+
+  // Otimiza a ordem de visita das entregas ativas do entregador marcado
+  const otimizarRota = async (id) => {
+    const alvo = Number(id)
+    if (!alvo) return
+    setOtimId(alvo)
+    const rota = rotas.find((r) => r.entregador.id === alvo)
     const ids = (rota?.destinos || [])
       .filter((d) => d.entrega_id != null && !['entregue', 'cancelada'].includes(d.status))
       .map((d) => d.entrega_id)
@@ -214,7 +237,7 @@ export function Rastreamento() {
     try {
       const { data } = await api.post(
         '/entregas/rota-otimizada',
-        { entregador_id: Number(otimId), entrega_ids: ids },
+        { entregador_id: alvo, entrega_ids: ids },
         { timeout: 120000 },
       )
       setOtimizada(data.dados)
@@ -230,6 +253,7 @@ export function Rastreamento() {
     load()
     loadVendas()
     loadRotas()
+    loadCadastrados()
     api.get('/vendas/loja').then(({ data }) => {
       if (data.dados && data.dados.lat != null && data.dados.lng != null) setLoja(data.dados)
     }).catch(() => {})
@@ -303,21 +327,33 @@ export function Rastreamento() {
     }
   }
 
-  const vendasComLocalizacao = vendas.filter((v) => v.lat != null && v.lng != null)
+  const porId = new Map()
+  const fonteLista = cadastrados.length ? cadastrados : rotas.map((r) => r.entregador).filter(Boolean)
+  fonteLista.forEach((e) => {
+    if (e && e.id != null && !porId.has(e.id)) porId.set(e.id, e)
+  })
+  const listaEntregadores = [...porId.values()].sort((a, b) =>
+    String(a.nome || '').localeCompare(String(b.nome || ''), 'pt-BR'))
+  const idsMarcados = new Set(marcados.map(Number))
+  const entregasVisiveis = rotas
+    .filter((r) => idsMarcados.has(r.entregador.id))
+    .reduce((n, r) => n + (r.destinos || []).filter((d) => d.lat != null && d.lng != null).length, 0)
+  const pontosSelecao = []
+  rotas.forEach((r) => {
+    if (!idsMarcados.has(r.entregador.id)) return
+    const loc = r.localizacao
+    if (loc && loc.lat != null && loc.lng != null) pontosSelecao.push([loc.lat, loc.lng])
+    ;(r.destinos || []).forEach((d) => {
+      if (d.lat != null && d.lng != null) pontosSelecao.push([d.lat, d.lng])
+    })
+  })
+  const chaveSelecao = marcados.slice().sort((a, b) => a - b).join(',') + ':' + pontosSelecao.length
 
   // Posição do entregador selecionado (para centralizar o mapa)
   const selecionado = dados.find((d) => d.entregador.id === selecionadoId && d.localizacao)
   const alvo = selecionado
     ? [parseFloat(selecionado.localizacao.lat), parseFloat(selecionado.localizacao.lng)]
     : null
-
-  // Mapa: pedido_id -> nome do entregador atribuído (para o popup das vendas)
-  const entregadorPorPedido = {}
-  rotas.forEach((r) => {
-    ;(r.destinos || []).forEach((d) => {
-      if (d.pedido_id != null) entregadorPorPedido[d.pedido_id] = r.entregador.nome
-    })
-  })
 
   if (loading) return <Loader />
 
@@ -326,6 +362,55 @@ export function Rastreamento() {
       <Topbar title="Rastreamento em Tempo Real" subtitle="Entregadores e localização das vendas via OpenStreetMap" />
 
       <div className="content animate-in" style={{ paddingTop: 16 }}>
+        <div className="card" style={{ marginBottom: 16, padding: '12px 16px' }}>
+          <div className="text-sm text-muted" style={{ marginBottom: 8, fontWeight: 700 }}>Entregadores</div>
+          {listaEntregadores.length === 0 ? (
+            <span className="text-sm text-muted">Nenhum entregador cadastrado</span>
+          ) : (
+            <div className="row wrap" style={{ gap: 10 }}>
+              {listaEntregadores.map((e) => {
+                const id = Number(e.id)
+                const on = idsMarcados.has(id)
+                const loc = dados.find((d) => d.entregador && d.entregador.id === id)
+                const qtd = (rotas.find((r) => r.entregador.id === id)?.destinos || []).length
+                const inativo = e.ativo === 0 || e.ativo === false || e.ativo === '0'
+                const otimizandoEste = otimizando && Number(otimId) === id
+                return (
+                  <div key={id} className="row" style={{ gap: 8, padding: '6px 10px', borderRadius: 8, border: '1px solid var(--border, #ccc)', background: on ? 'rgba(29,78,216,0.12)' : 'transparent' }}>
+                    <label className="row" style={{ gap: 8, cursor: 'pointer', margin: 0 }}>
+                      <input
+                        type="checkbox"
+                        checked={on}
+                        onChange={() => alternarEntregador(id)}
+                        style={{ accentColor: 'var(--accent, #1d4ed8)' }}
+                      />
+                      <span className="fw-700">{e.nome || 'Entregador'}</span>
+                      {inativo && <span className="text-muted text-sm">inativo</span>}
+                      {loc && loc.localizacao && (
+                        <span className="text-sm" style={{ color: statusOnline(loc) ? 'var(--success)' : 'var(--text-muted)' }}>
+                          {statusOnline(loc) ? '●' : '○'}
+                        </span>
+                      )}
+                      <span className="text-muted text-sm">{qtd}</span>
+                    </label>
+                    {on && (
+                      <button
+                        type="button"
+                        onClick={() => otimizarRota(id)}
+                        disabled={otimizandoEste}
+                        title="Calcula a ordem mais curta de visita"
+                        style={{ padding: '4px 10px', borderRadius: 8, border: 'none', background: otimizandoEste ? '#999' : '#1d4ed8', color: '#fff', fontWeight: 700, cursor: otimizandoEste ? 'default' : 'pointer' }}
+                      >
+                        {otimizandoEste ? 'Otimizando…' : 'Otimizar rota'}
+                      </button>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </div>
+
         <div className="row space-between wrap" style={{ marginBottom: 16 }}>
           <div className="row wrap" style={{ gap: 16 }}>
             <div className="row">
@@ -334,7 +419,7 @@ export function Rastreamento() {
             </div>
             <div className="row">
               <Store size={18} color="var(--accent)" />
-              <span className="fw-700">{vendasComLocalizacao.length} vendas no mapa</span>
+              <span className="fw-700">{entregasVisiveis} entregas no mapa</span>
             </div>
             <div className="row">
               <Route size={18} color="var(--primary)" />
@@ -400,26 +485,6 @@ export function Rastreamento() {
               </>
             )}
 
-            <select
-              value={otimId}
-              onChange={(e) => setOtimId(e.target.value)}
-              title="Entregador para otimizar a rota"
-              style={{ padding: '6px 8px', borderRadius: 8, border: '1px solid var(--border, #ccc)', background: 'var(--card, #fff)' }}
-            >
-              <option value="">Entregador p/ rota…</option>
-              {comLocalizacao.map((d) => (
-                <option key={d.entregador.id} value={d.entregador.id}>{d.entregador.nome}</option>
-              ))}
-            </select>
-            <button
-              onClick={otimizarRota}
-              disabled={!otimId || otimizando}
-              title="Calcula a ordem mais curta de visita"
-              style={{ padding: '6px 12px', borderRadius: 8, border: 'none', background: (!otimId || otimizando) ? '#999' : '#1d4ed8', color: '#fff', fontWeight: 700, cursor: (!otimId || otimizando) ? 'default' : 'pointer' }}
-            >
-              {otimizando ? 'Otimizando…' : 'Otimizar rota'}
-            </button>
-
             <label className="row" style={{ gap: 6, cursor: 'pointer' }}>
               <input
                 type="checkbox"
@@ -472,6 +537,7 @@ export function Rastreamento() {
             style={{ height: 'calc(100vh - 220px)', minHeight: 520, width: '100%' }}
           >
             <MapCapture mapRef={mapRef} />
+            <FitSelecao pontos={pontosSelecao} chave={chaveSelecao} />
             <TileLayer
               url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
               attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
@@ -489,58 +555,8 @@ export function Rastreamento() {
               </Marker>
             )}
 
-            {/* Popup do entregador selecionado no menu */}
-            {null}
-
-            {/* Marcadores das vendas (clientes) */}
-            {vendasComLocalizacao.map((v) => {
-              const lat = parseFloat(v.lat)
-              const lng = parseFloat(v.lng)
-              return (
-                <Marker
-                  key={`venda-${v.id}`}
-                  position={[lat, lng]}
-                  icon={vendaIcon()}
-                  eventHandlers={{ click: () => setSelecionadoId(null) }}
-                >
-                  <Popup>
-                    <div style={{ minWidth: 220, maxWidth: 280, fontSize: 12, lineHeight: 1.5 }}>
-                      <div className="row space-between" style={{ gap: 10, alignItems: 'baseline' }}>
-                        <strong style={{ fontSize: 13 }}>{v.cliente}</strong>
-                        <span className="text-muted">#{v.id}</span>
-                      </div>
-                      {(v.endereco || v.cidade) && (
-                        <div style={{ marginTop: 3, overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                          <MapPin size={11} style={{ verticalAlign: 'middle', marginRight: 3 }} />
-                          {v.endereco}{v.endereco && (v.cidade || v.uf) ? ' — ' : ''}{v.cidade}{v.uf ? `/${v.uf}` : ''}
-                        </div>
-                      )}
-                      <div style={{ marginTop: 3, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                        <Truck size={11} color="var(--primary)" style={{ verticalAlign: 'middle', marginRight: 3 }} />
-                        → {entregadorPorPedido[v.id] || 'Sem entregador'}
-                      </div>
-                      {!entregadorPorPedido[v.id] && (
-                        <div style={{ marginTop: 6 }}>
-                          <button
-                            className="btn btn-primary"
-                            style={{ padding: '4px 10px', fontSize: 11, borderRadius: 6 }}
-                            onClick={() => { window.location.href = `/vendas?venda=${v.id}` }}
-                          >
-                            Atribuir entregador
-                          </button>
-                        </div>
-                      )}
-                      <div className="row space-between" style={{ marginTop: 3 }}>
-                        {v.valor != null ? (
-                          <span className="fw-700" style={{ color: 'var(--success)' }}>{formatBRL(v.valor)}</span>
-                        ) : <span />}
-                        <span className="text-muted" style={{ fontSize: 11 }}>⬤ {lat.toFixed(4)}, {lng.toFixed(4)}</span>
-                      </div>
-                    </div>
-                  </Popup>
-                </Marker>
-              )
-            })}
+            {/* Entregas só entram no mapa quando o entregador está marcado.
+                Os pins de venda soltos foram retirados para não mostrar a rota de todo mundo. */}
 
             {comLocalizacao.map((d, i) => {
               const loc = d.localizacao
@@ -550,13 +566,13 @@ export function Rastreamento() {
               const cores = ['#6366f1', '#8b5cf6', '#22d3ee', '#34d399', '#fbbf24', '#f87171']
               const cor = cores[i % cores.length]
 
-              const isSelecionado = selecionadoId === d.entregador.id
+              const isMarcado = idsMarcados.has(d.entregador.id)
               return (
                 <div key={d.entregador.id}>
                   <CircleMarker
                     center={[lat, lng]}
-                    radius={18}
-                    pathOptions={{ color: cor, fillColor: cor, fillOpacity: 0.15, weight: 2 }}
+                    radius={isMarcado ? 22 : 18}
+                    pathOptions={{ color: cor, fillColor: cor, fillOpacity: isMarcado ? 0.28 : 0.15, weight: isMarcado ? 3 : 2 }}
                   />
                   <AutoOpenMarker
                     key={`ent-${d.entregador.id}`}
@@ -584,43 +600,48 @@ export function Rastreamento() {
               )
             })}
 
-            {/* Rotas: liga cada entregador às suas entregas geolocalizadas.
-                Escondidas enquanto a otimizada está ativa (evita duplicar). */}
-            {mostrarRotas && (!otimizada || otimizada.erro) &&
-              rotas.map((rota) => {
+            {/* Entregas dos entregadores marcados. O pin aparece mesmo sem GPS
+                do motorista; a linha só liga se houver posição. */}
+            {rotas.filter((rota) => idsMarcados.has(rota.entregador.id)).map((rota) => {
                 const ent = rota.entregador
                 const loc = rota.localizacao
-                if (!loc || loc.lat == null || loc.lng == null) return null
-                const origem = [parseFloat(loc.lat), parseFloat(loc.lng)]
+                const origem = loc && loc.lat != null && loc.lng != null
+                  ? [parseFloat(loc.lat), parseFloat(loc.lng)]
+                  : null
+                const otimDeste = otimizada && !otimizada.erro && Number(otimId) === ent.id
                 const cores = ['#6366f1', '#8b5cf6', '#22d3ee', '#34d399', '#fbbf24', '#f87171']
-                const indice = dados.findIndex((d) => d.entregador.id === ent.id)
+                const indice = listaEntregadores.findIndex((e) => e.id === ent.id)
                 const corEnt = cores[(indice >= 0 ? indice : 0) % cores.length]
-                // Cor da rota: por entregador (cada um com a cor do marker) ou a cor global escolhida
                 const rotaCor = corPorEntregador ? corEnt : corRota
-                return rota.destinos
+                return (rota.destinos || [])
                   .filter((dest) => dest.lat != null && dest.lng != null)
                   .map((dest) => {
-                    // Usa a rota real por estradas (OSRM) se houver, senão linha reta
-                    const positions = dest.rota && dest.rota.length > 1
-                      ? dest.rota.map((p) => [parseFloat(p[0]), parseFloat(p[1])])
-                      : [origem, [parseFloat(dest.lat), parseFloat(dest.lng)]]
                     const dlat = parseFloat(dest.lat)
                     const dlng = parseFloat(dest.lng)
+                    const positions = origem
+                      ? (dest.rota && dest.rota.length > 1
+                        ? dest.rota.map((p) => [parseFloat(p[0]), parseFloat(p[1])])
+                        : [origem, [dlat, dlng]])
+                      : null
                     return (
                       <div key={`rota-${ent.id}-${dest.entrega_id ?? dest.pedido_id}-v${rotasVersao}`}>
-                        <Polyline
-                          positions={positions}
-                          pathOptions={{ color: rotaCor, weight: 3, opacity: 0.8, dashArray: dashedRota ? '6 8' : undefined }}
-                        />
-                        <Marker position={[dlat, dlng]} icon={destinoIcon()}>
-                          <Popup>
-                            <div style={{ fontSize: 12 }}>
-                              <strong>{dest.cliente || 'Entrega'}</strong>
-                              {dest.endereco ? <div>{dest.endereco}{dest.cidade ? ` — ${dest.cidade}` : ''}{dest.uf ? `/${dest.uf}` : ''}</div> : null}
-                              <div className="text-muted">→ {ent.nome} · {dest.status || 'pendente'}</div>
-                            </div>
-                          </Popup>
-                        </Marker>
+                        {mostrarRotas && !otimDeste && positions && (
+                          <Polyline
+                            positions={positions}
+                            pathOptions={{ color: rotaCor, weight: 3, opacity: 0.8, dashArray: dashedRota ? '6 8' : undefined }}
+                          />
+                        )}
+                        {!otimDeste && (
+                          <Marker position={[dlat, dlng]} icon={destinoIcon()}>
+                            <Popup>
+                              <div style={{ fontSize: 12 }}>
+                                <strong>{dest.cliente || 'Entrega'}</strong>
+                                {dest.endereco ? <div>{dest.endereco}{dest.cidade ? ` — ${dest.cidade}` : ''}{dest.uf ? `/${dest.uf}` : ''}</div> : null}
+                                <div className="text-muted">→ {ent.nome} · {dest.status || 'pendente'}</div>
+                              </div>
+                            </Popup>
+                          </Marker>
+                        )}
                       </div>
                     )
                   })
