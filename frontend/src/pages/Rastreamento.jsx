@@ -540,7 +540,7 @@ export function Rastreamento() {
       <Topbar title="Rastreamento em Tempo Real" subtitle="Entregadores e localização das vendas via OpenStreetMap" />
 
       <div className="content animate-in" style={{ paddingTop: 16 }}>
-        <div className="card" style={{ marginBottom: 16, padding: '12px 16px' }}>
+        <div className="card barra-entregadores" style={{ marginBottom: 16, padding: '12px 16px' }}>
           <div className="text-sm text-muted" style={{ marginBottom: 8, fontWeight: 700 }}>Entregadores</div>
           {listaEntregadores.length === 0 ? (
             <span className="text-sm text-muted">Nenhum entregador cadastrado</span>

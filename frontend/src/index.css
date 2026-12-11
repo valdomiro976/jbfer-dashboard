@@ -987,6 +987,15 @@ select.input.status-select.badge-primary { background-color: rgba(99, 102, 241, 
   border-radius: 12px;
 }
 
+/* Barra de entregadores sempre visível ao rolar o mapa */
+.barra-entregadores {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  background: rgba(15, 20, 36, 0.92);
+  backdrop-filter: blur(12px);
+}
+
 /* Rótulo de distância/tempo colado na linha (Google Maps-like) */
 .rotulo-rota span {
   display: inline-block;
