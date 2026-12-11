@@ -46,33 +46,12 @@ const destinoIcon = () =>
     popupAnchor: [0, -15],
   })
 
-// Rótulo de distância/tempo colado na linha (como no Google Maps)
-const rotuloIcon = (texto) =>
-  L.divIcon({
-    className: 'rotulo-rota',
-    html: `<span>${texto}</span>`,
-    iconSize: [0, 0],
-    iconAnchor: [0, 0],
-  })
-
 function fmtRota(km, min) {
   if (km == null && min == null) return ''
   let s = ''
   if (km != null) s += Number(km).toLocaleString('pt-BR') + ' km'
   if (min != null && Number(min) > 0) s += (s ? ' · ' : '') + Math.round(Number(min)) + ' min'
   return s
-}
-
-function pontoMedio(positions) {
-  if (!positions || positions.length < 2) return null
-  return positions[Math.floor(positions.length / 2)]
-}
-
-// Ponto em uma fração da rota (0 = origem, 1 = destino)
-function pontoEm(positions, fracao = 0.5) {
-  if (!positions || positions.length < 2) return null
-  const idx = Math.floor(positions.length * fracao)
-  return positions[Math.max(0, Math.min(idx, positions.length - 1))]
 }
 
 // Cores no estilo Google Maps
@@ -838,26 +817,23 @@ export function Rastreamento() {
                         : [origem, [dlat, dlng]])
                       : null
                     const rotulo = fmtRota(dest.distancia_km, dest.duracao_min)
-                    const meio = pontoEm(positions, 0.35)
                     return (
                       <div key={`rota-${ent.id}-${dest.entrega_id ?? dest.pedido_id}-v${rotasVersao}`}>
                         {mostrarRotas && !otimDeste && positions && (
-                          <>
-                            <PolylineRota
-                              positions={positions}
-                              cor={rotaCor}
-                              corBorda={ROTA_BORDA}
-                              peso={6}
-                              pesoBorda={11}
-                              opacity={0.95}
-                            />
-                            {rotulo && meio && (
-                              <Marker position={meio} icon={rotuloIcon(rotulo)} interactive={false} />
-                            )}
-                          </>
+                          <PolylineRota
+                            positions={positions}
+                            cor={rotaCor}
+                            corBorda={ROTA_BORDA}
+                            peso={6}
+                            pesoBorda={11}
+                            opacity={0.95}
+                          />
                         )}
                         {!otimDeste && (
                           <Marker position={[dlat, dlng]} icon={destinoIcon()}>
+                            {rotulo && (
+                              <Tooltip permanent direction="right" offset={[12, 0]}>{rotulo}</Tooltip>
+                            )}
                             <Popup minWidth={220}>
                               <ConteudoPopupEntrega
                                 dest={dest}
@@ -875,8 +851,6 @@ export function Rastreamento() {
             {/* Rota otimizada: trajeto único na ordem calculada */}
             {otimizada && !otimizada.erro && (otimizada.geometria || []).length > 1 && (() => {
               const geo = otimizada.geometria.map((p) => [parseFloat(p[0]), parseFloat(p[1])])
-              const meio = pontoEm(geo, 0.15)
-              const rotulo = fmtRota(otimizada.distancia_km, otimizada.duracao_min)
               return (
                 <Fragment key={`otim-${(otimizada.ordem || []).map((p) => p.entrega_id).join('-')}`}>
                   <PolylineRota
@@ -887,15 +861,15 @@ export function Rastreamento() {
                     pesoBorda={14}
                     opacity={0.95}
                   />
-                  {rotulo && meio && (
-                    <Marker position={meio} icon={rotuloIcon(rotulo)} interactive={false} />
-                  )}
                 </Fragment>
               )
             })()}
             {(otimizada && !otimizada.erro ? otimizada.ordem || [] : []).map((p) => (
               p.lat != null && p.lng != null ? (
                 <Marker key={`otim-${p.entrega_id}`} position={[parseFloat(p.lat), parseFloat(p.lng)]} icon={numeroIcon(p.n)}>
+                  <Tooltip permanent direction="right" offset={[12, 0]}>
+                    {fmtRota(p.km_etapa, p.min_etapa)}
+                  </Tooltip>
                   <Popup minWidth={220}>
                     <ConteudoPopupEntrega
                       dest={{ ...p, cliente: `${p.n}) ${p.cliente || 'Entrega'}` }}
@@ -915,8 +889,6 @@ export function Rastreamento() {
               (dados.alternativas || []).map((alt, i) => {
                 const pts = (alt.pontos || []).map((p) => [parseFloat(p[0]), parseFloat(p[1])])
                 if (pts.length < 2) return null
-                const meio = pontoMedio(pts)
-                const rotulo = `Alternativa ${i + 1} · ` + fmtRota(alt.km, alt.min)
                 return (
                   <div key={`alt-${gi}-${i}`}>
                     <PolylineRota
@@ -927,7 +899,6 @@ export function Rastreamento() {
                       pesoBorda={10}
                       opacity={0.9}
                     />
-                    {meio && rotulo && <Marker position={meio} icon={rotuloIcon(rotulo)} interactive={false} />}
                   </div>
                 )
               })

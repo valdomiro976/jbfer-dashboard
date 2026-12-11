@@ -996,22 +996,6 @@ select.input.status-select.badge-primary { background-color: rgba(99, 102, 241, 
   backdrop-filter: blur(12px);
 }
 
-/* Rótulo de distância/tempo colado na linha (Google Maps-like) */
-.rotulo-rota span {
-  display: inline-block;
-  transform: translate(-50%, -50%);
-  background: rgba(15, 20, 36, 0.92);
-  color: #fff;
-  font-size: 11px;
-  font-weight: 700;
-  padding: 3px 8px;
-  border-radius: 7px;
-  white-space: nowrap;
-  border: 1px solid rgba(255, 255, 255, 0.25);
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
-  pointer-events: none;
-}
-
 /* ---------- Login ---------- */
 .login-page {
   min-height: 100vh;
