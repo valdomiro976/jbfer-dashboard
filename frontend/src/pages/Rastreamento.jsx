@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import api from '../api/client'
 import { MapContainer, TileLayer, Marker, Popup, Tooltip, CircleMarker, Polyline, useMap } from 'react-leaflet'
 import L from 'leaflet'
@@ -66,6 +66,28 @@ function fmtRota(km, min) {
 function pontoMedio(positions) {
   if (!positions || positions.length < 2) return null
   return positions[Math.floor(positions.length / 2)]
+}
+
+// Cores no estilo Google Maps
+const ROTA_COR = '#1a73e8'      // azul escuro (rota principal)
+const ROTA_BORDA = '#000000'    // contorno preto
+const ALT_COR = '#aecbfa'       // azul claro (alternativas)
+const ALT_BORDA = '#1a73e8'     // contorno azul escuro
+
+// Polyline com contorno (borda) + miolo, como no Google Maps
+function PolylineRota({ positions, cor, corBorda, peso = 7, pesoBorda = 13, dash, opacity = 1 }) {
+  return (
+    <>
+      <Polyline
+        positions={positions}
+        pathOptions={{ color: corBorda, weight: pesoBorda, opacity: opacity, dashArray: dash, lineCap: 'round', lineJoin: 'round' }}
+      />
+      <Polyline
+        positions={positions}
+        pathOptions={{ color: cor, weight: peso, opacity: opacity, dashArray: dash, lineCap: 'round', lineJoin: 'round' }}
+      />
+    </>
+  )
 }
 
 // Marker que abre o popup automaticamente quando "aberto" é true
@@ -186,9 +208,9 @@ export function Rastreamento() {
   const [alternativasMap, setAlternativasMap] = useState({})
   const [mostrarRotas, setMostrarRotas] = useState(true)
   const [mostrarAlternativas, setMostrarAlternativas] = useState(false)
-  const [corRota, setCorRota] = useState('#6366f1')
+  const [corRota, setCorRota] = useState('#1a73e8')
   const [dashedRota, setDashedRota] = useState(false)
-  const [corPorEntregador, setCorPorEntregador] = useState(true)
+  const [corPorEntregador, setCorPorEntregador] = useState(false)
   const [selecionadoId, setSelecionadoId] = useState(null)
   const [popupTarget, setPopupTarget] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -819,9 +841,14 @@ export function Rastreamento() {
                       <div key={`rota-${ent.id}-${dest.entrega_id ?? dest.pedido_id}-v${rotasVersao}`}>
                         {mostrarRotas && !otimDeste && positions && (
                           <>
-                            <Polyline
+                            <PolylineRota
                               positions={positions}
-                              pathOptions={{ color: rotaCor, weight: 3, opacity: 0.8, dashArray: dashedRota ? '6 8' : undefined }}
+                              cor={rotaCor}
+                              corBorda={ROTA_BORDA}
+                              peso={7}
+                              pesoBorda={13}
+                              dash={dashedRota ? '12 10' : undefined}
+                              opacity={0.95}
                             />
                             {rotulo && meio && (
                               <Marker position={meio} icon={rotuloIcon(rotulo)} interactive={false} />
@@ -851,16 +878,19 @@ export function Rastreamento() {
               const meio = pontoMedio(geo)
               const rotulo = fmtRota(otimizada.distancia_km, otimizada.duracao_min)
               return (
-                <>
-                  <Polyline
-                    key={`otim-${(otimizada.ordem || []).map((p) => p.entrega_id).join('-')}`}
+                <Fragment key={`otim-${(otimizada.ordem || []).map((p) => p.entrega_id).join('-')}`}>
+                  <PolylineRota
                     positions={geo}
-                    pathOptions={{ color: '#1d4ed8', weight: 6, opacity: 0.95 }}
+                    cor={ROTA_COR}
+                    corBorda={ROTA_BORDA}
+                    peso={9}
+                    pesoBorda={16}
+                    opacity={0.95}
                   />
                   {rotulo && meio && (
                     <Marker position={meio} icon={rotuloIcon(rotulo)} interactive={false} />
                   )}
-                </>
+                </Fragment>
               )
             })()}
             {(otimizada && !otimizada.erro ? otimizada.ordem || [] : []).map((p) => (
@@ -886,12 +916,18 @@ export function Rastreamento() {
                 const pts = (alt.pontos || []).map((p) => [parseFloat(p[0]), parseFloat(p[1])])
                 if (pts.length < 2) return null
                 const meio = pontoMedio(pts)
-                const coresAlt = ['#f59e0b', '#8b5cf6', '#22d3ee']
-                const cor = coresAlt[(gi + i) % coresAlt.length]
                 const rotulo = (dados.alternativas.length > 1 ? `Alternativa ${i + 1} · ` : '') + fmtRota(alt.km, alt.min)
                 return (
                   <div key={`alt-${gi}-${i}`}>
-                    <Polyline positions={pts} pathOptions={{ color: cor, weight: 4, opacity: 0.8, dashArray: '5 7' }} />
+                    <PolylineRota
+                      positions={pts}
+                      cor={ALT_COR}
+                      corBorda={ALT_BORDA}
+                      peso={6}
+                      pesoBorda={11}
+                      dash="10 8"
+                      opacity={0.9}
+                    />
                     {meio && rotulo && <Marker position={meio} icon={rotuloIcon(rotulo)} interactive={false} />}
                   </div>
                 )
