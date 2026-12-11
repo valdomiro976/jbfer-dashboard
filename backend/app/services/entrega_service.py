@@ -495,7 +495,9 @@ def _rota_osrm_alternativas(origem_lat, origem_lng, destino_lat, destino_lng,
         if data.get("code") != "Ok" or not data.get("routes"):
             return None
         rotas = []
-        for rota in data["routes"][:max_alt]:
+        # routes[0] é a rota principal (a mais curta, igual à rota normal).
+        # Só devolvemos as alternativas de verdade para não duplicar a principal.
+        for rota in data["routes"][1:max_alt + 1]:
             coords_geo = rota["geometry"]["coordinates"]
             pts = [(round(float(c[1]), 6), round(float(c[0]), 6)) for c in coords_geo]
             km = float(rota.get("distance", 0) or 0) / 1000.0

@@ -916,7 +916,7 @@ export function Rastreamento() {
                 const pts = (alt.pontos || []).map((p) => [parseFloat(p[0]), parseFloat(p[1])])
                 if (pts.length < 2) return null
                 const meio = pontoMedio(pts)
-                const rotulo = (dados.alternativas.length > 1 ? `Alternativa ${i + 1} · ` : '') + fmtRota(alt.km, alt.min)
+                const rotulo = `Alternativa ${i + 1} · ` + fmtRota(alt.km, alt.min)
                 return (
                   <div key={`alt-${gi}-${i}`}>
                     <PolylineRota
