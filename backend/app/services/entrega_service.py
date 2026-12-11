@@ -535,6 +535,47 @@ def listar_rotas(cnpj: str) -> list[dict]:
             "localizacao": loc,
             "destinos": destinos,
         })
+
+    # Entregas ativas sem entregador também entram no mapa.
+    sem_entregador = [
+        en for en in entregas
+        if not en.get("entregador_id")
+        and en.get("status") not in ("entregue", "cancelada")
+    ]
+    if sem_entregador:
+        destinos = []
+        for en in sem_entregador:
+            geo = _geolocalizar_destino(
+                en.get("cliente_endereco", ""),
+                en.get("cliente_cidade", ""),
+                en.get("cliente_uf", ""),
+                en.get("cliente_cep", ""),
+            )
+            lat = geo["lat"] if geo else None
+            lng = geo["lng"] if geo else None
+            distancia_loja = None
+            if loja_lat is not None and loja_lng is not None and lat is not None and lng is not None:
+                distancia_loja = round(haversine_km(loja_lat, loja_lng, lat, lng), 2)
+            destinos.append({
+                "entrega_id": en.get("id"),
+                "pedido_id": en.get("pedido_id"),
+                "cliente": en.get("cliente_nome") or "Cliente",
+                "endereco": en.get("cliente_endereco", ""),
+                "cidade": en.get("cliente_cidade", ""),
+                "uf": en.get("cliente_uf", ""),
+                "produto": en.get("pedido_descricao", ""),
+                "valor": en.get("valor_total", 0),
+                "status": en.get("status", "pendente"),
+                "lat": lat,
+                "lng": lng,
+                "rota": [],
+                "distancia_loja_km": distancia_loja,
+            })
+        rotas.append({
+            "entregador": {"id": None, "nome": ""},
+            "localizacao": None,
+            "destinos": destinos,
+        })
     return rotas
 
 

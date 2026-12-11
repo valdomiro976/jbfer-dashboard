@@ -415,18 +415,18 @@ export function Rastreamento() {
     String(a.nome || '').localeCompare(String(b.nome || ''), 'pt-BR'))
   const idsMarcados = new Set(marcados.map(Number))
   const entregasVisiveis = rotas
-    .filter((r) => idsMarcados.has(r.entregador.id))
     .reduce((n, r) => n + (r.destinos || []).filter((d) => d.lat != null && d.lng != null).length, 0)
   const pontosSelecao = []
   rotas.forEach((r) => {
-    if (!idsMarcados.has(r.entregador.id)) return
+    const focado = idsMarcados.size > 0 && idsMarcados.has(Number(r.entregador && r.entregador.id))
+    if (idsMarcados.size > 0 && !focado) return
     const loc = r.localizacao
     if (loc && loc.lat != null && loc.lng != null) pontosSelecao.push([loc.lat, loc.lng])
     ;(r.destinos || []).forEach((d) => {
       if (d.lat != null && d.lng != null) pontosSelecao.push([d.lat, d.lng])
     })
   })
-  const chaveSelecao = marcados.slice().sort((a, b) => a - b).join(',') + ':' + pontosSelecao.length
+  const chaveSelecao = (idsMarcados.size ? marcados.slice().sort((a, b) => a - b).join(',') : 'todas') + ':' + pontosSelecao.length
 
   // Posição do entregador selecionado (para centralizar o mapa)
   const selecionado = dados.find((d) => d.entregador.id === selecionadoId && d.localizacao)
@@ -679,10 +679,10 @@ export function Rastreamento() {
               )
             })}
 
-            {/* Entregas dos entregadores marcados. O pin aparece mesmo sem GPS
-                do motorista; a linha só liga se houver posição. */}
-            {rotas.filter((rota) => idsMarcados.has(rota.entregador.id)).map((rota) => {
-                const ent = rota.entregador
+            {/* Todas as entregas ativas, com ou sem checkbox marcado.
+                A linha só liga se o entregador tiver posição. */}
+            {rotas.map((rota) => {
+                const ent = rota.entregador || {}
                 const loc = rota.localizacao
                 const origem = loc && loc.lat != null && loc.lng != null
                   ? [parseFloat(loc.lat), parseFloat(loc.lng)]
