@@ -426,6 +426,7 @@ def geolocalizar_entrega(cnpj: str, entrega_id: int) -> dict | None:
 
 
 OSRM_URL = "https://router.project-osrm.org/route/v1/driving"
+OSRM_TABLE_URL = "https://router.project-osrm.org/table/v1/driving"
 
 
 def _rota_osrm(origem_lat: float, origem_lng: float, destino_lat: float, destino_lng: float,
@@ -594,17 +595,19 @@ def haversine_km(lat1, lng1, lat2, lng2):
     return 2 * 6371.0 * math.asin(math.sqrt(a))
 
 
-def ordenar_paradas(origem, pontos):
-    """Ordem de visita (indices em `pontos`) partindo de `origem`.
+def _ordenar_por_matriz(matriz):
+    """TSP (vizinho mais proximo + 2-opt) sobre a matriz de distancias.
 
-    Puro (sem I/O): vizinho mais proximo + 2-opt, origem fixa.
+    `matriz[i][j]` e a distancia (km) do ponto i para o ponto j. O indice 0 e
+    a origem (fixa). Retorna a lista de indices de visita sem o 0 (ex.:
+    [3, 1, 2] = origem -> 3 -> 1 -> 2).
     """
-    pts = [(float(origem["lat"]), float(origem["lng"]))]
-    for p in pontos:
-        pts.append((float(p["lat"]), float(p["lng"])))
-    n = len(pts)
+    n = len(matriz)
     if n <= 1:
         return []
+    def _d(a, b):
+        v = matriz[a][b]
+        return v if v is not None else float('inf')
     visitado = [False] * n
     ordem = [0]
     visitado[0] = True
@@ -614,14 +617,21 @@ def ordenar_paradas(origem, pontos):
         for i in range(1, n):
             if visitado[i]:
                 continue
-            d = haversine_km(pts[ult][0], pts[ult][1], pts[i][0], pts[i][1])
+            d = _d(ult, i)
             if melhor_d is None or d < melhor_d:
                 melhor, melhor_d = i, d
+        if melhor == -1:
+            break
         ordem.append(melhor)
         visitado[melhor] = True
     def _tot(oo):
-        return sum(haversine_km(pts[a][0], pts[a][1], pts[b][0], pts[b][1])
-                   for a, b in zip(oo, oo[1:]))
+        s = 0.0
+        for a, b in zip(oo, oo[1:]):
+            d = _d(a, b)
+            if d == float('inf'):
+                return float('inf')
+            s += d
+        return s
     melhor_d = _tot(ordem)
     mudou = True
     while mudou:
@@ -633,7 +643,33 @@ def ordenar_paradas(origem, pontos):
                 if d < melhor_d - 1e-9:
                     ordem, melhor_d = nova, d
                     mudou = True
-    return [i - 1 for i in ordem[1:]]
+    return ordem[1:]
+
+
+def _osrm_matriz_distancias(pts):
+    """Matriz de distancias roteadas (km) entre todos os pontos via OSRM table.
+
+    Retorna None se o servico falhar (caller faz fallback para linha reta).
+    `pts` e a lista de dicionarios com lat/lng; o indice 0 e a origem.
+    """
+    if len(pts) < 2:
+        return None
+    coords = ";".join(f"{p['lng']},{p['lat']}" for p in pts)
+    url = f"{OSRM_TABLE_URL}/{coords}?annotations=distance"
+    try:
+        resp = requests.get(url, timeout=10, headers={"User-Agent": "JBFER-Dashboard/1.0"})
+        if resp.status_code != 200:
+            return None
+        data = resp.json()
+        if data.get("code") != "Ok":
+            return None
+        dist = data.get("distances")
+        if not dist:
+            return None
+        return [[(d / 1000.0) if d is not None else None for d in row]
+                for row in dist]
+    except Exception:
+        return None
 
 
 def _ponto_valido(lat, lng):
@@ -715,22 +751,41 @@ def otimizar_rota_entregas(cnpj, origem=None, entregador_id=None,
                 sem_geo.append(e.get("id"))
     if not pts:
         raise ValueError("nenhum destino geolocalizado")
-    ordem = ordenar_paradas(org, pts)
+
+    # Ordena pela distância ROTEADA (matriz OSRM), não pela linha reta.
+    todos = [org] + pts
+    matriz = _osrm_matriz_distancias(todos)
+    roteada = matriz is not None
+    if not matriz:
+        matriz = [
+            [haversine_km(a["lat"], a["lng"], b["lat"], b["lng"]) for b in todos]
+            for a in todos
+        ]
+    else:
+        for i in range(len(matriz)):
+            for j in range(len(matriz[i])):
+                if matriz[i][j] is None:
+                    matriz[i][j] = haversine_km(
+                        todos[i]["lat"], todos[i]["lng"],
+                        todos[j]["lat"], todos[j]["lng"])
+                    roteada = False
+
+    ordem = _ordenar_por_matriz(matriz)
     paradas, geometria, total = [], [], 0.0
-    roteada = True
+    ant_idx = 0
     ant = org
     for n, idx in enumerate(ordem, 1):
-        p = pts[idx]
-        d = haversine_km(ant["lat"], ant["lng"], p["lat"], p["lng"])
+        p = todos[idx]
+        d = matriz[ant_idx][idx]
+        # Geometria por estradas (best-effort). A distancia reportada vem da matriz.
         r = _rota_osrm_completa(ant["lat"], ant["lng"], p["lat"], p["lng"],
                                 timeout=4.0)
         if r:
-            trecho, d = r[0], r[1]
+            trecho = r[0]
             if geometria:
                 trecho = trecho[1:]
             geometria += [[la, ln] for la, ln in trecho]
         else:
-            roteada = False
             geometria += [[ant["lat"], ant["lng"]], [p["lat"], p["lng"]]]
         total += d
         paradas.append({"n": n, "entrega_id": p["entrega_id"],
@@ -738,16 +793,16 @@ def otimizar_rota_entregas(cnpj, origem=None, entregador_id=None,
                         "lat": p["lat"], "lng": p["lng"],
                         "km_etapa": round(d, 2)})
         ant = p
+        ant_idx = idx
     if voltar_origem and pts:
+        d = matriz[ant_idx][0]
         r = _rota_osrm_completa(ant["lat"], ant["lng"], org["lat"], org["lng"],
                                 timeout=4.0)
         if r:
             geometria += [[la, ln] for la, ln in r[0][1:]]
-            total += r[1]
         else:
-            roteada = False
-            total += haversine_km(ant["lat"], ant["lng"], org["lat"], org["lng"])
             geometria += [[org["lat"], org["lng"]]]
+        total += d
     return {"origem": org, "ordem": paradas,
             "distancia_km": round(total, 2),
             "km_roteada": roteada,
