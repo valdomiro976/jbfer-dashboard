@@ -448,13 +448,19 @@ export function Rastreamento() {
 
   const alternarEntregador = (id) => {
     const n = Number(id)
+    const desmarcando = marcados.includes(n)
     setMarcados((atual) => {
       if (atual.includes(n)) {
-        if (Number(otimId) === n) setOtimizada(null)
         return atual.filter((x) => x !== n)
       }
       return [...atual, n]
     })
+    if (desmarcando) {
+      if (Number(otimId) === n) setOtimizada(null)
+    } else {
+      // Marcar entregador -> otimiza a rota automaticamente
+      otimizarRotaDados(n, rotas)
+    }
   }
 
   useEffect(() => {
@@ -869,7 +875,7 @@ export function Rastreamento() {
             {/* Rota otimizada: trajeto único na ordem calculada */}
             {otimizada && !otimizada.erro && (otimizada.geometria || []).length > 1 && (() => {
               const geo = otimizada.geometria.map((p) => [parseFloat(p[0]), parseFloat(p[1])])
-              const meio = pontoMedio(geo)
+              const meio = pontoEm(geo, 0.15)
               const rotulo = fmtRota(otimizada.distancia_km, otimizada.duracao_min)
               return (
                 <Fragment key={`otim-${(otimizada.ordem || []).map((p) => p.entrega_id).join('-')}`}>
