@@ -850,7 +850,6 @@ export function Rastreamento() {
                                 dest={dest}
                                 entregadorNome={ent.nome}
                                 onAtribuir={() => abrirAtribuicao(dest, ent)}
-                                onAlternativas={mostrarAlternativas ? () => carregarAlternativas(dest.entrega_id) : undefined}
                               />
                             </Popup>
                           </Marker>
