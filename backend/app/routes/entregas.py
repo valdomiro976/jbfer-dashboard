@@ -211,6 +211,21 @@ def get_geo_entrega(entrega_id: int, user: dict = Depends(get_current_cnpj)):
         raise HTTPException(status_code=500, detail=f"Erro ao geolocalizar entrega: {str(e)}")
 
 
+@router.get("/{entrega_id}/rotas-alternativas", status_code=status.HTTP_200_OK)
+def get_rotas_alternativas(entrega_id: int, user: dict = Depends(get_current_cnpj)):
+    """Caminhos alternativos (roteados) do entregador/loja ate a entrega."""
+    cnpj = user["cnpj"]
+    try:
+        dados = entrega_service.rotas_alternativas_entrega(cnpj, entrega_id)
+        if dados is None:
+            raise HTTPException(status_code=404, detail="Nao foi possivel calcular rotas alternativas")
+        return {"sucesso": True, "dados": dados}
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Erro ao calcular rotas alternativas: {str(e)}")
+
+
 class OrigemRotaModel(BaseModel):
     lat: float
     lng: float

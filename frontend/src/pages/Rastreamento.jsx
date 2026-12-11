@@ -46,6 +46,28 @@ const destinoIcon = () =>
     popupAnchor: [0, -15],
   })
 
+// Rótulo de distância/tempo colado na linha (como no Google Maps)
+const rotuloIcon = (texto) =>
+  L.divIcon({
+    className: 'rotulo-rota',
+    html: `<span>${texto}</span>`,
+    iconSize: [0, 0],
+    iconAnchor: [0, 0],
+  })
+
+function fmtRota(km, min) {
+  if (km == null && min == null) return ''
+  let s = ''
+  if (km != null) s += Number(km).toLocaleString('pt-BR') + ' km'
+  if (min != null && Number(min) > 0) s += (s ? ' · ' : '') + Math.round(Number(min)) + ' min'
+  return s
+}
+
+function pontoMedio(positions) {
+  if (!positions || positions.length < 2) return null
+  return positions[Math.floor(positions.length / 2)]
+}
+
 // Marker que abre o popup automaticamente quando "aberto" é true
 function AutoOpenMarker({ position, icon, aberto, onOpen, children }) {
   const ref = useRef(null)
@@ -116,14 +138,16 @@ function FitSelecao({ pontos, chave }) {
   return null
 }
 
-function ConteudoPopupEntrega({ dest, entregadorNome, onAtribuir }) {
+function ConteudoPopupEntrega({ dest, entregadorNome, onAtribuir, onAlternativas }) {
   const endereco = [dest.endereco, [dest.cidade, dest.uf].filter(Boolean).join('/')].filter(Boolean).join(' — ')
+  const rotaTxt = fmtRota(dest.distancia_km, dest.duracao_min)
   return (
     <div style={{ minWidth: 210, maxWidth: 260, fontSize: 12, lineHeight: 1.45 }}>
       <strong>{dest.cliente || 'Entrega'}</strong>
       {dest.produto ? <div>{dest.produto}</div> : null}
       {endereco ? <div>{endereco}</div> : null}
       <div className="text-muted">→ {entregadorNome || 'Sem entregador'} · {dest.status || 'pendente'}</div>
+      {rotaTxt ? <div className="fw-700" style={{ marginTop: 2 }}>🚗 {rotaTxt}</div> : null}
       {dest.valor != null && dest.valor !== '' ? (
         <div className="fw-700" style={{ color: 'var(--success)', marginTop: 2 }}>{formatBRL(dest.valor)}</div>
       ) : null}
@@ -140,6 +164,21 @@ function ConteudoPopupEntrega({ dest, entregadorNome, onAtribuir }) {
       >
         Trocar entregador
       </button>
+      {onAlternativas && (
+        <button
+          type="button"
+          className="btn btn-ghost"
+          style={{ marginTop: 6, width: '100%', padding: '6px 8px', fontSize: 12 }}
+          onMouseDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.preventDefault()
+            e.stopPropagation()
+            onAlternativas()
+          }}
+        >
+          Rotas alternativas
+        </button>
+      )}
     </div>
   )
 }
@@ -159,6 +198,7 @@ export function Rastreamento() {
   const [atribEntregadorId, setAtribEntregadorId] = useState('')
   const [atribAviso, setAtribAviso] = useState(null)
   const [atribSalvando, setAtribSalvando] = useState(false)
+  const [altRotas, setAltRotas] = useState(null)
   const [mostrarRotas, setMostrarRotas] = useState(true)
   const [corRota, setCorRota] = useState('#6366f1')
   const [dashedRota, setDashedRota] = useState(false)
@@ -257,6 +297,21 @@ export function Rastreamento() {
     setAtribEntregadorId(entregador?.id != null ? String(entregador.id) : (dest.entregador_id != null ? String(dest.entregador_id) : ''))
     setAtribAviso(null)
     try { mapRef.current && mapRef.current.closePopup() } catch { /* ignora */ }
+  }
+
+  const carregarAlternativas = async (entregaId) => {
+    setAltRotas({ entregaId, carregando: true, dados: null })
+    try {
+      const { data } = await api.get(`/entregas/${entregaId}/rotas-alternativas`, { timeout: 60000 })
+      setAltRotas({ entregaId, carregando: false, dados: data.dados })
+    } catch (e) {
+      setAltRotas({
+        entregaId,
+        carregando: false,
+        dados: null,
+        erro: e.response?.data?.detail || e.message || 'Erro ao buscar alternativas',
+      })
+    }
   }
 
   // Otimiza a ordem de visita das entregas ativas do entregador, a partir de
@@ -746,13 +801,20 @@ export function Rastreamento() {
                         ? dest.rota.map((p) => [parseFloat(p[0]), parseFloat(p[1])])
                         : [origem, [dlat, dlng]])
                       : null
+                    const rotulo = fmtRota(dest.distancia_km, dest.duracao_min)
+                    const meio = pontoMedio(positions)
                     return (
                       <div key={`rota-${ent.id}-${dest.entrega_id ?? dest.pedido_id}-v${rotasVersao}`}>
                         {mostrarRotas && !otimDeste && positions && (
-                          <Polyline
-                            positions={positions}
-                            pathOptions={{ color: rotaCor, weight: 3, opacity: 0.8, dashArray: dashedRota ? '6 8' : undefined }}
-                          />
+                          <>
+                            <Polyline
+                              positions={positions}
+                              pathOptions={{ color: rotaCor, weight: 3, opacity: 0.8, dashArray: dashedRota ? '6 8' : undefined }}
+                            />
+                            {rotulo && meio && (
+                              <Marker position={meio} icon={rotuloIcon(rotulo)} interactive={false} />
+                            )}
+                          </>
                         )}
                         {!otimDeste && (
                           <Marker position={[dlat, dlng]} icon={destinoIcon()}>
@@ -761,6 +823,7 @@ export function Rastreamento() {
                                 dest={dest}
                                 entregadorNome={ent.nome}
                                 onAtribuir={() => abrirAtribuicao(dest, ent)}
+                                onAlternativas={() => carregarAlternativas(dest.entrega_id)}
                               />
                             </Popup>
                           </Marker>
@@ -771,13 +834,23 @@ export function Rastreamento() {
               })}
 
             {/* Rota otimizada: trajeto único na ordem calculada */}
-            {otimizada && !otimizada.erro && (otimizada.geometria || []).length > 1 && (
-              <Polyline
-                key={`otim-${(otimizada.ordem || []).map((p) => p.entrega_id).join('-')}`}
-                positions={otimizada.geometria.map((p) => [parseFloat(p[0]), parseFloat(p[1])])}
-                pathOptions={{ color: '#1d4ed8', weight: 6, opacity: 0.95 }}
-              />
-            )}
+            {otimizada && !otimizada.erro && (otimizada.geometria || []).length > 1 && (() => {
+              const geo = otimizada.geometria.map((p) => [parseFloat(p[0]), parseFloat(p[1])])
+              const meio = pontoMedio(geo)
+              const rotulo = fmtRota(otimizada.distancia_km, otimizada.duracao_min)
+              return (
+                <>
+                  <Polyline
+                    key={`otim-${(otimizada.ordem || []).map((p) => p.entrega_id).join('-')}`}
+                    positions={geo}
+                    pathOptions={{ color: '#1d4ed8', weight: 6, opacity: 0.95 }}
+                  />
+                  {rotulo && meio && (
+                    <Marker position={meio} icon={rotuloIcon(rotulo)} interactive={false} />
+                  )}
+                </>
+              )
+            })()}
             {(otimizada && !otimizada.erro ? otimizada.ordem || [] : []).map((p) => (
               p.lat != null && p.lng != null ? (
                 <Marker key={`otim-${p.entrega_id}`} position={[parseFloat(p.lat), parseFloat(p.lng)]} icon={numeroIcon(p.n)}>
@@ -794,6 +867,22 @@ export function Rastreamento() {
                 </Marker>
               ) : null
             ))}
+
+            {/* Rotas alternativas (caminhos possiveis) da entrega selecionada */}
+            {altRotas && altRotas.dados && (altRotas.dados.alternativas || []).map((alt, i) => {
+              const pts = (alt.pontos || []).map((p) => [parseFloat(p[0]), parseFloat(p[1])])
+              if (pts.length < 2) return null
+              const meio = pontoMedio(pts)
+              const coresAlt = ['#f59e0b', '#8b5cf6', '#22d3ee']
+              const cor = coresAlt[i % coresAlt.length]
+              const rotulo = (altRotas.dados.alternativas.length > 1 ? `Alt ${i + 1} · ` : '') + fmtRota(alt.km, alt.min)
+              return (
+                <div key={`alt-${altRotas.entregaId}-${i}`}>
+                  <Polyline positions={pts} pathOptions={{ color: cor, weight: 4, opacity: 0.8, dashArray: '5 7' }} />
+                  {meio && rotulo && <Marker position={meio} icon={rotuloIcon(rotulo)} interactive={false} />}
+                </div>
+              )
+            })}
           </MapContainer>
         </div>
       </div>

@@ -459,6 +459,57 @@ def _rota_osrm_completa(origem_lat: float, origem_lng: float, destino_lat: float
         return None
 
 
+def _rota_osrm_detalhada(origem_lat, origem_lng, destino_lat, destino_lng,
+                         timeout=8.0):
+    """Rota roteada com geometria, distancia (km) e duracao (min)."""
+    try:
+        coords = f"{origem_lng},{origem_lat};{destino_lng},{destino_lat}"
+        url = f"{OSRM_URL}/{coords}?overview=full&geometries=geojson&steps=false"
+        resp = requests.get(url, timeout=timeout, headers={"User-Agent": "JBFER-Dashboard/1.0"})
+        if resp.status_code != 200:
+            return None
+        data = resp.json()
+        if data.get("code") != "Ok" or not data.get("routes"):
+            return None
+        rota0 = data["routes"][0]
+        coords_geo = rota0["geometry"]["coordinates"]
+        pts = [(round(float(c[1]), 6), round(float(c[0]), 6)) for c in coords_geo]
+        km = float(rota0.get("distance", 0) or 0) / 1000.0
+        dur = float(rota0.get("duration", 0) or 0) / 60.0
+        return {"pontos": [[la, ln] for la, ln in pts], "km": round(km, 2), "min": round(dur, 1)}
+    except Exception:
+        return None
+
+
+def _rota_osrm_alternativas(origem_lat, origem_lng, destino_lat, destino_lng,
+                            timeout=8.0, max_alt=3):
+    """Rotas alternativas (caminhos possiveis), cada uma com geometria, km e min."""
+    try:
+        coords = f"{origem_lng},{origem_lat};{destino_lng},{destino_lat}"
+        url = (f"{OSRM_URL}/{coords}?overview=full&geometries=geojson"
+               f"&steps=false&alternatives=true")
+        resp = requests.get(url, timeout=timeout, headers={"User-Agent": "JBFER-Dashboard/1.0"})
+        if resp.status_code != 200:
+            return None
+        data = resp.json()
+        if data.get("code") != "Ok" or not data.get("routes"):
+            return None
+        rotas = []
+        for rota in data["routes"][:max_alt]:
+            coords_geo = rota["geometry"]["coordinates"]
+            pts = [(round(float(c[1]), 6), round(float(c[0]), 6)) for c in coords_geo]
+            km = float(rota.get("distance", 0) or 0) / 1000.0
+            dur = float(rota.get("duration", 0) or 0) / 60.0
+            rotas.append({
+                "pontos": [[la, ln] for la, ln in pts],
+                "km": round(km, 2),
+                "min": round(dur, 1),
+            })
+        return rotas or None
+    except Exception:
+        return None
+
+
 def _rota_pontos(origem, destino) -> list[list[float]]:
     """Retorna os pontos da rota (por estradas via OSRM, com fallback para linha reta)."""
     if origem and destino:
@@ -510,8 +561,21 @@ def listar_rotas(cnpj: str) -> list[dict]:
             )
             destino = {"lat": geo["lat"] if geo else None, "lng": geo["lng"] if geo else None}
             rota = []
+            km_rota = None
+            min_rota = None
             if origem and destino["lat"] is not None and destino["lng"] is not None:
-                rota = _rota_pontos(origem, destino)
+                det = _rota_osrm_detalhada(origem["lat"], origem["lng"],
+                                           destino["lat"], destino["lng"])
+                if det:
+                    rota = det["pontos"]
+                    km_rota = det["km"]
+                    min_rota = det["min"]
+                else:
+                    rota = [[origem["lat"], origem["lng"]],
+                            [destino["lat"], destino["lng"]]]
+                    km_rota = round(haversine_km(
+                        origem["lat"], origem["lng"],
+                        destino["lat"], destino["lng"]), 2)
             # Distancia da loja
             distancia_loja = None
             if loja_lat is not None and loja_lng is not None and destino["lat"] is not None and destino["lng"] is not None:
@@ -530,6 +594,8 @@ def listar_rotas(cnpj: str) -> list[dict]:
                 "lng": destino["lng"],
                 "rota": rota,
                 "distancia_loja_km": distancia_loja,
+                "distancia_km": km_rota,
+                "duracao_min": min_rota,
             })
         rotas.append({
             "entregador": e,
@@ -646,16 +712,16 @@ def _ordenar_por_matriz(matriz):
     return ordem[1:]
 
 
-def _osrm_matriz_distancias(pts):
-    """Matriz de distancias roteadas (km) entre todos os pontos via OSRM table.
+def _osrm_matriz(pts):
+    """Matriz de distancias (km) e duracoes (min) via OSRM table.
 
-    Retorna None se o servico falhar (caller faz fallback para linha reta).
+    Retorna (matriz_km, matriz_min) ou None se o servico falhar.
     `pts` e a lista de dicionarios com lat/lng; o indice 0 e a origem.
     """
     if len(pts) < 2:
         return None
     coords = ";".join(f"{p['lng']},{p['lat']}" for p in pts)
-    url = f"{OSRM_TABLE_URL}/{coords}?annotations=distance"
+    url = f"{OSRM_TABLE_URL}/{coords}?annotations=distance,duration"
     try:
         resp = requests.get(url, timeout=10, headers={"User-Agent": "JBFER-Dashboard/1.0"})
         if resp.status_code != 200:
@@ -664,10 +730,12 @@ def _osrm_matriz_distancias(pts):
         if data.get("code") != "Ok":
             return None
         dist = data.get("distances")
+        dur = data.get("durations")
         if not dist:
             return None
-        return [[(d / 1000.0) if d is not None else None for d in row]
-                for row in dist]
+        km = [[(d / 1000.0) if d is not None else None for d in row] for row in dist]
+        mn = [[(d / 60.0) if d is not None else None for d in row] for row in (dur or [])]
+        return km, mn
     except Exception:
         return None
 
@@ -754,14 +822,16 @@ def otimizar_rota_entregas(cnpj, origem=None, entregador_id=None,
 
     # Ordena pela distância ROTEADA (matriz OSRM), não pela linha reta.
     todos = [org] + pts
-    matriz = _osrm_matriz_distancias(todos)
-    roteada = matriz is not None
-    if not matriz:
+    resultado = _osrm_matriz(todos)
+    roteada = resultado is not None
+    if not resultado:
         matriz = [
             [haversine_km(a["lat"], a["lng"], b["lat"], b["lng"]) for b in todos]
             for a in todos
         ]
+        matriz_min = [[None] * len(todos) for _ in todos]
     else:
+        matriz, matriz_min = resultado
         for i in range(len(matriz)):
             for j in range(len(matriz[i])):
                 if matriz[i][j] is None:
@@ -771,12 +841,13 @@ def otimizar_rota_entregas(cnpj, origem=None, entregador_id=None,
                     roteada = False
 
     ordem = _ordenar_por_matriz(matriz)
-    paradas, geometria, total = [], [], 0.0
+    paradas, geometria, total, total_min = [], [], 0.0, 0.0
     ant_idx = 0
     ant = org
     for n, idx in enumerate(ordem, 1):
         p = todos[idx]
         d = matriz[ant_idx][idx]
+        dm = matriz_min[ant_idx][idx] if matriz_min else None
         # Geometria por estradas (best-effort). A distancia reportada vem da matriz.
         r = _rota_osrm_completa(ant["lat"], ant["lng"], p["lat"], p["lng"],
                                 timeout=4.0)
@@ -788,14 +859,18 @@ def otimizar_rota_entregas(cnpj, origem=None, entregador_id=None,
         else:
             geometria += [[ant["lat"], ant["lng"]], [p["lat"], p["lng"]]]
         total += d
+        if dm is not None:
+            total_min += dm
         paradas.append({"n": n, "entrega_id": p["entrega_id"],
                         "cliente": p["cliente"], "endereco": p["endereco"],
                         "lat": p["lat"], "lng": p["lng"],
-                        "km_etapa": round(d, 2)})
+                        "km_etapa": round(d, 2),
+                        "min_etapa": round(dm, 1) if dm is not None else None})
         ant = p
         ant_idx = idx
     if voltar_origem and pts:
         d = matriz[ant_idx][0]
+        dm = matriz_min[ant_idx][0] if matriz_min else None
         r = _rota_osrm_completa(ant["lat"], ant["lng"], org["lat"], org["lng"],
                                 timeout=4.0)
         if r:
@@ -803,9 +878,54 @@ def otimizar_rota_entregas(cnpj, origem=None, entregador_id=None,
         else:
             geometria += [[org["lat"], org["lng"]]]
         total += d
+        if dm is not None:
+            total_min += dm
     return {"origem": org, "ordem": paradas,
             "distancia_km": round(total, 2),
+            "duracao_min": round(total_min, 1) if total_min else None,
             "km_roteada": roteada,
             "geometria": geometria,
             "nao_geolocalizadas": sem_geo,
             "voltar_origem": bool(voltar_origem)}
+
+
+def rotas_alternativas_entrega(cnpj, entrega_id, max_alt=3):
+    """Caminhos alternativos (roteados) do entregador/loja ate a entrega."""
+    c = _cnpj_limpo(cnpj)
+    _garantir_tabelas(cnpj)
+    entregas = listar_entregas(cnpj)
+    en = next((e for e in entregas if int(e.get("id") or 0) == int(entrega_id)), None)
+    if not en:
+        return None
+    try:
+        geo = _geolocalizar_destino(
+            en.get("cliente_endereco", ""), en.get("cliente_cidade", ""),
+            en.get("cliente_uf", ""), en.get("cliente_cep", ""))
+    except Exception:
+        geo = None
+    if not geo or geo.get("lat") is None or geo.get("lng") is None:
+        return {"erro": "sem_geo"}
+    origem = None
+    if en.get("entregador_id"):
+        loc = obter_ultima_localizacao(cnpj, int(en["entregador_id"]))
+        if loc:
+            origem = _ponto_valido(loc.get("lat"), loc.get("lng"))
+    if not origem:
+        try:
+            from app.services.vendas_service import obter_loja
+            loja = obter_loja(cnpj) or {}
+            origem = _ponto_valido(loja.get("lat"), loja.get("lng"))
+        except Exception:
+            origem = None
+    if not origem:
+        return {"erro": "sem_origem"}
+    alts = _rota_osrm_alternativas(
+        origem["lat"], origem["lng"],
+        float(geo["lat"]), float(geo["lng"]), max_alt=max_alt)
+    if not alts:
+        return None
+    return {
+        "origem": origem,
+        "destino": {"lat": float(geo["lat"]), "lng": float(geo["lng"])},
+        "alternativas": alts,
+    }
