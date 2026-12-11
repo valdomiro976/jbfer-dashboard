@@ -68,6 +68,13 @@ function pontoMedio(positions) {
   return positions[Math.floor(positions.length / 2)]
 }
 
+// Ponto em uma fração da rota (0 = origem, 1 = destino)
+function pontoEm(positions, fracao = 0.5) {
+  if (!positions || positions.length < 2) return null
+  const idx = Math.floor(positions.length * fracao)
+  return positions[Math.max(0, Math.min(idx, positions.length - 1))]
+}
+
 // Cores no estilo Google Maps
 const ROTA_COR = '#1a73e8'      // azul escuro (rota principal)
 const ROTA_BORDA = '#000000'    // contorno preto
@@ -825,7 +832,7 @@ export function Rastreamento() {
                         : [origem, [dlat, dlng]])
                       : null
                     const rotulo = fmtRota(dest.distancia_km, dest.duracao_min)
-                    const meio = pontoMedio(positions)
+                    const meio = pontoEm(positions, 0.35)
                     return (
                       <div key={`rota-${ent.id}-${dest.entrega_id ?? dest.pedido_id}-v${rotasVersao}`}>
                         {mostrarRotas && !otimDeste && positions && (
