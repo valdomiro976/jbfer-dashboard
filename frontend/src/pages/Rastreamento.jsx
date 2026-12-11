@@ -184,7 +184,7 @@ function ConteudoPopupEntrega({ dest, entregadorNome, onAtribuir }) {
           onAtribuir()
         }}
       >
-        Trocar entregador
+        {entregadorNome ? 'Alterar Entregador' : 'Atribuir Entregador'}
       </button>
     </div>
   )
