@@ -75,7 +75,7 @@ const ALT_COR = '#aecbfa'       // azul claro (alternativas)
 const ALT_BORDA = '#1a73e8'     // contorno azul escuro
 
 // Polyline com contorno (borda) + miolo, como no Google Maps
-function PolylineRota({ positions, cor, corBorda, peso = 7, pesoBorda = 13, dash, opacity = 1 }) {
+function PolylineRota({ positions, cor, corBorda, peso = 6, pesoBorda = 11, dash, opacity = 1 }) {
   return (
     <>
       <Polyline
@@ -834,8 +834,8 @@ export function Rastreamento() {
                               positions={positions}
                               cor={rotaCor}
                               corBorda={ROTA_BORDA}
-                              peso={7}
-                              pesoBorda={13}
+                              peso={6}
+                              pesoBorda={11}
                               opacity={0.95}
                             />
                             {rotulo && meio && (
@@ -871,8 +871,8 @@ export function Rastreamento() {
                     positions={geo}
                     cor={ROTA_COR}
                     corBorda={ROTA_BORDA}
-                    peso={9}
-                    pesoBorda={16}
+                    peso={8}
+                    pesoBorda={14}
                     opacity={0.95}
                   />
                   {rotulo && meio && (
@@ -911,8 +911,8 @@ export function Rastreamento() {
                       positions={pts}
                       cor={ALT_COR}
                       corBorda={ALT_BORDA}
-                      peso={6}
-                      pesoBorda={11}
+                      peso={5}
+                      pesoBorda={10}
                       dash="10 8"
                       opacity={0.9}
                     />
