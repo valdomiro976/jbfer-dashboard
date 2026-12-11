@@ -919,7 +919,6 @@ export function Rastreamento() {
                       corBorda={ALT_BORDA}
                       peso={5}
                       pesoBorda={10}
-                      dash="10 8"
                       opacity={0.9}
                     />
                     {meio && rotulo && <Marker position={meio} icon={rotuloIcon(rotulo)} interactive={false} />}
