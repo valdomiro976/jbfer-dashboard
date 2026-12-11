@@ -304,25 +304,45 @@ export function Rastreamento() {
     const alvo = Number(id)
     if (!alvo) return
     setOtimId(alvo)
-    const rota = rotas.find((r) => r.entregador.id === alvo)
-    const ids = (rota?.destinos || [])
-      .filter((d) => d.entrega_id != null && !['entregue', 'cancelada'].includes(d.status))
-      .map((d) => d.entrega_id)
-    if (!ids.length) {
-      setOtimizada({ erro: 'Sem entregas ativas para este entregador.' })
+    const rota = rotas.find((r) => Number(r.entregador && r.entregador.id) === alvo)
+    const destinos = (rota?.destinos || [])
+      .filter((d) => d.entrega_id != null && d.lat != null && d.lng != null && !['entregue', 'cancelada'].includes(d.status))
+    if (!destinos.length) {
+      setOtimizada({ erro: 'Sem entregas com endereço no mapa para este entregador.' })
       return
     }
+    const loc = rota?.localizacao
+    const origem = loc && loc.lat != null && loc.lng != null
+      ? { lat: Number(loc.lat), lng: Number(loc.lng) }
+      : (loja && loja.lat != null && loja.lng != null
+        ? { lat: Number(loja.lat), lng: Number(loja.lng) }
+        : null)
     setOtimizando(true)
     try {
       const { data } = await api.post(
         '/entregas/rota-otimizada',
-        { entregador_id: alvo, entrega_ids: ids },
+        {
+          entregador_id: alvo,
+          entrega_ids: destinos.map((d) => d.entrega_id),
+          origem,
+          paradas: destinos.map((d) => ({
+            entrega_id: d.entrega_id,
+            cliente: d.cliente || '',
+            endereco: d.endereco || '',
+            lat: Number(d.lat),
+            lng: Number(d.lng),
+          })),
+        },
         { timeout: 120000 },
       )
       setOtimizada(data.dados)
     } catch (e) {
       console.error('Erro ao otimizar rota:', e)
-      setOtimizada({ erro: 'Falha ao otimizar a rota.' })
+      const detail = e.response?.data?.detail
+      const msg = Array.isArray(detail)
+        ? detail.map((d) => d?.msg || '').filter(Boolean).join('; ')
+        : (detail || e.message || 'Falha ao otimizar a rota.')
+      setOtimizada({ erro: msg })
     } finally {
       setOtimizando(false)
     }

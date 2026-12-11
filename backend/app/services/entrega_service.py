@@ -636,41 +636,83 @@ def ordenar_paradas(origem, pontos):
     return [i - 1 for i in ordem[1:]]
 
 
+def _ponto_valido(lat, lng):
+    try:
+        la, ln = float(lat), float(lng)
+    except (TypeError, ValueError):
+        return None
+    if la == 0 and ln == 0:
+        return None
+    return {"lat": la, "lng": ln}
+
+
 def otimizar_rota_entregas(cnpj, origem=None, entregador_id=None,
-                           entrega_ids=None, voltar_origem=False):
+                           entrega_ids=None, paradas=None, voltar_origem=False):
     """Monta a rota otimizada: geolocaliza, ordena e traca por estradas."""
     c = _cnpj_limpo(cnpj)
     _garantir_tabelas(cnpj)
-    org = None
-    if origem and origem.get("lat") is not None and origem.get("lng") is not None:
-        org = {"lat": float(origem["lat"]), "lng": float(origem["lng"])}
-    elif entregador_id:
+    org = _ponto_valido((origem or {}).get("lat"), (origem or {}).get("lng"))
+    if not org and entregador_id:
         loc = obter_ultima_localizacao(cnpj, int(entregador_id))
-        if loc and loc.get("lat") is not None and loc.get("lng") is not None:
-            org = {"lat": float(loc["lat"]), "lng": float(loc["lng"])}
+        if loc:
+            org = _ponto_valido(loc.get("lat"), loc.get("lng"))
     if not org:
-        raise ValueError("origem ou entregador_id com localização são obrigatórios")
-    ids = {int(i) for i in (entrega_ids or []) if str(i).isdigit()}
-    if not ids:
+        try:
+            from app.services.vendas_service import obter_loja
+            loja = obter_loja(cnpj) or {}
+            org = _ponto_valido(loja.get("lat"), loja.get("lng"))
+        except Exception:
+            org = None
+    if not org:
+        raise ValueError("Sem ponto de partida: entregador sem GPS e loja sem coordenadas")
+    ids = set()
+    for i in (entrega_ids or []):
+        try:
+            ids.add(int(i))
+        except (TypeError, ValueError):
+            continue
+    if not ids and not paradas:
         raise ValueError("entrega_ids vazios")
-    entregas = listar_entregas(cnpj)
-    alvos = [e for e in entregas
-             if e.get("id") in ids
-             and e.get("status") not in ("entregue", "cancelada")]
-    if not alvos:
-        raise ValueError("nenhuma entrega ativa nos ids informados")
     pts, sem_geo = [], []
-    for e in alvos:
-        geo = _geolocalizar_destino(
-            e.get("cliente_endereco", ""), e.get("cliente_cidade", ""),
-            e.get("cliente_uf", ""), e.get("cliente_cep", ""))
-        if geo and geo.get("lat") is not None and geo.get("lng") is not None:
-            pts.append({"entrega_id": e.get("id"),
-                        "cliente": e.get("cliente_nome") or "Cliente",
-                        "endereco": e.get("cliente_endereco", ""),
-                        "lat": float(geo["lat"]), "lng": float(geo["lng"])})
-        else:
-            sem_geo.append(e.get("id"))
+    vistos = set()
+    for p in paradas or []:
+        try:
+            eid = int(p.get("entrega_id"))
+        except (TypeError, ValueError):
+            continue
+        if ids and eid not in ids:
+            continue
+        coord = _ponto_valido(p.get("lat"), p.get("lng"))
+        if not coord:
+            sem_geo.append(eid)
+            continue
+        pts.append({
+            "entrega_id": eid,
+            "cliente": p.get("cliente") or "Cliente",
+            "endereco": p.get("endereco") or "",
+            **coord,
+        })
+        vistos.add(eid)
+    if ids - vistos:
+        entregas = listar_entregas(cnpj)
+        alvos = [e for e in entregas
+                 if int(e.get("id") or 0) in (ids - vistos)
+                 and e.get("status") not in ("entregue", "cancelada")]
+        for e in alvos:
+            try:
+                geo = _geolocalizar_destino(
+                    e.get("cliente_endereco", ""), e.get("cliente_cidade", ""),
+                    e.get("cliente_uf", ""), e.get("cliente_cep", ""))
+            except Exception:
+                geo = None
+            coord = _ponto_valido((geo or {}).get("lat"), (geo or {}).get("lng"))
+            if coord:
+                pts.append({"entrega_id": e.get("id"),
+                            "cliente": e.get("cliente_nome") or "Cliente",
+                            "endereco": e.get("cliente_endereco", ""),
+                            **coord})
+            else:
+                sem_geo.append(e.get("id"))
     if not pts:
         raise ValueError("nenhum destino geolocalizado")
     ordem = ordenar_paradas(org, pts)

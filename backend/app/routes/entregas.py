@@ -216,10 +216,19 @@ class OrigemRotaModel(BaseModel):
     lng: float
 
 
+class ParadaRotaModel(BaseModel):
+    entrega_id: int
+    cliente: str = ""
+    endereco: str = ""
+    lat: float
+    lng: float
+
+
 class RotaOtimizadaModel(BaseModel):
     origem: Optional[OrigemRotaModel] = None
     entregador_id: Optional[int] = None
     entrega_ids: list[int] = []
+    paradas: list[ParadaRotaModel] = []
     voltar_origem: bool = False
 
 
@@ -234,6 +243,7 @@ def post_rota_otimizada(payload: RotaOtimizadaModel, user: dict = Depends(get_cu
             origem=payload.origem.model_dump() if payload.origem else None,
             entregador_id=payload.entregador_id,
             entrega_ids=payload.entrega_ids,
+            paradas=[p.model_dump() for p in payload.paradas],
             voltar_origem=payload.voltar_origem)
         return {"sucesso": True, "cnpj": cnpj, "dados": dados}
     except ValueError as e:
