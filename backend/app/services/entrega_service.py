@@ -241,6 +241,43 @@ def obter_entrega_por_pedido(cnpj: str, pedido_id: int) -> dict | None:
     return {"entrega": entrega, "entregador_id": entrega.get("entregador_id"), "entregador_nome": entrega.get("entregador_nome")}
 
 
+def atribuir_entregador_da_entrega(cnpj: str, entrega_id: int, entregador_id: int | None) -> dict | None:
+    """Troca ou remove o entregador de uma entrega já existente. Não cria outra linha."""
+    c = _cnpj_limpo(cnpj)
+    _garantir_tabelas(cnpj)
+    with connection() as conn:
+        cursor = conn.cursor(dictionary=True)
+        try:
+            cursor.execute(f"SELECT id FROM `tb_entregas_{c}` WHERE id=%s", (entrega_id,))
+            if not cursor.fetchone():
+                return None
+            nome = ""
+            eid = None
+            if entregador_id:
+                cursor.execute(
+                    f"SELECT id, nome FROM `tb_entregadores_{c}` WHERE id=%s",
+                    (entregador_id,),
+                )
+                ent = cursor.fetchone()
+                if not ent:
+                    raise ValueError("Entregador não encontrado")
+                eid = ent.get("id")
+                nome = ent.get("nome") or ""
+                cursor.execute(
+                    f"UPDATE `tb_entregas_{c}` SET entregador_id=%s, entregador_nome=%s WHERE id=%s",
+                    (eid, nome, entrega_id),
+                )
+            else:
+                cursor.execute(
+                    f"UPDATE `tb_entregas_{c}` SET entregador_id=NULL, entregador_nome='' WHERE id=%s",
+                    (entrega_id,),
+                )
+            conn.commit()
+            return {"entrega_id": entrega_id, "entregador_id": eid, "entregador_nome": nome}
+        finally:
+            cursor.close()
+
+
 def atualizar_status_entrega(cnpj: str, entrega_id: int, status: str) -> bool:
     c = _cnpj_limpo(cnpj)
     _garantir_tabelas(cnpj)

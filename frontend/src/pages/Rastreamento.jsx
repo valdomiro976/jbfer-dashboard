@@ -3,7 +3,7 @@ import api from '../api/client'
 import { MapContainer, TileLayer, Marker, Popup, Tooltip, CircleMarker, Polyline, useMap } from 'react-leaflet'
 import L from 'leaflet'
 import { Topbar } from '../components/Topbar'
-import { Loader, formatDate } from '../components/utils'
+import { Loader, formatDate, formatBRL } from '../components/utils'
 import { Radio, Store, Route } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
 
@@ -116,6 +116,34 @@ function FitSelecao({ pontos, chave }) {
   return null
 }
 
+function ConteudoPopupEntrega({ dest, entregadorNome, onAtribuir }) {
+  const endereco = [dest.endereco, [dest.cidade, dest.uf].filter(Boolean).join('/')].filter(Boolean).join(' — ')
+  return (
+    <div style={{ minWidth: 210, maxWidth: 260, fontSize: 12, lineHeight: 1.45 }}>
+      <strong>{dest.cliente || 'Entrega'}</strong>
+      {dest.produto ? <div>{dest.produto}</div> : null}
+      {endereco ? <div>{endereco}</div> : null}
+      <div className="text-muted">→ {entregadorNome || 'Sem entregador'} · {dest.status || 'pendente'}</div>
+      {dest.valor != null && dest.valor !== '' ? (
+        <div className="fw-700" style={{ color: 'var(--success)', marginTop: 2 }}>{formatBRL(dest.valor)}</div>
+      ) : null}
+      <button
+        type="button"
+        className="btn btn-primary"
+        style={{ marginTop: 8, width: '100%', padding: '6px 8px', fontSize: 12 }}
+        onMouseDown={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          e.preventDefault()
+          e.stopPropagation()
+          onAtribuir()
+        }}
+      >
+        Trocar entregador
+      </button>
+    </div>
+  )
+}
+
 export function Rastreamento() {
   const [dados, setDados] = useState([])
   const [vendas, setVendas] = useState([])
@@ -127,6 +155,10 @@ export function Rastreamento() {
   const [otimId, setOtimId] = useState('')
   const [cadastrados, setCadastrados] = useState([])
   const [marcados, setMarcados] = useState([])
+  const [atribuicao, setAtribuicao] = useState(null)
+  const [atribEntregadorId, setAtribEntregadorId] = useState('')
+  const [atribAviso, setAtribAviso] = useState(null)
+  const [atribSalvando, setAtribSalvando] = useState(false)
   const [mostrarRotas, setMostrarRotas] = useState(true)
   const [corRota, setCorRota] = useState('#6366f1')
   const [dashedRota, setDashedRota] = useState(false)
@@ -206,6 +238,53 @@ export function Rastreamento() {
       setCadastrados(data.dados || [])
     } catch (e) {
       console.error('Erro ao carregar entregadores:', e)
+    }
+  }
+
+  const abrirAtribuicao = (dest, entregador) => {
+    setAtribuicao({
+      entrega_id: dest.entrega_id,
+      cliente: dest.cliente,
+      endereco: dest.endereco,
+      cidade: dest.cidade,
+      uf: dest.uf,
+      produto: dest.produto,
+      valor: dest.valor,
+      status: dest.status,
+      entregador_id: entregador?.id ?? dest.entregador_id ?? null,
+      entregador_nome: entregador?.nome || dest.entregador_nome || '',
+    })
+    setAtribEntregadorId(entregador?.id != null ? String(entregador.id) : (dest.entregador_id != null ? String(dest.entregador_id) : ''))
+    setAtribAviso(null)
+    try { mapRef.current && mapRef.current.closePopup() } catch { /* ignora */ }
+  }
+
+  const gravarAtribuicao = async (entregadorId, fechar) => {
+    if (!atribuicao?.entrega_id) return
+    setAtribSalvando(true)
+    setAtribAviso(null)
+    try {
+      const { data } = await api.put(`/entregas/${atribuicao.entrega_id}/entregador`, {
+        entregador_id: entregadorId || null,
+      })
+      const novo = data.dados || {}
+      setAtribuicao((atual) => atual ? {
+        ...atual,
+        entregador_id: novo.entregador_id ?? null,
+        entregador_nome: novo.entregador_nome || '',
+      } : atual)
+      setAtribEntregadorId(novo.entregador_id != null ? String(novo.entregador_id) : '')
+      if (novo.entregador_id) {
+        const nid = Number(novo.entregador_id)
+        setMarcados((atual) => (atual.includes(nid) ? atual : [...atual, nid]))
+      }
+      setAtribAviso({ tipo: 'sucesso', msg: entregadorId ? 'Entregador atualizado.' : 'Atribuição removida.' })
+      loadRotas()
+      if (fechar) setAtribuicao(null)
+    } catch (e) {
+      setAtribAviso({ tipo: 'erro', msg: e.response?.data?.detail || e.message || 'Erro ao salvar' })
+    } finally {
+      setAtribSalvando(false)
     }
   }
 
@@ -633,12 +712,12 @@ export function Rastreamento() {
                         )}
                         {!otimDeste && (
                           <Marker position={[dlat, dlng]} icon={destinoIcon()}>
-                            <Popup>
-                              <div style={{ fontSize: 12 }}>
-                                <strong>{dest.cliente || 'Entrega'}</strong>
-                                {dest.endereco ? <div>{dest.endereco}{dest.cidade ? ` — ${dest.cidade}` : ''}{dest.uf ? `/${dest.uf}` : ''}</div> : null}
-                                <div className="text-muted">→ {ent.nome} · {dest.status || 'pendente'}</div>
-                              </div>
+                            <Popup minWidth={220}>
+                              <ConteudoPopupEntrega
+                                dest={dest}
+                                entregadorNome={ent.nome}
+                                onAtribuir={() => abrirAtribuicao(dest, ent)}
+                              />
                             </Popup>
                           </Marker>
                         )}
@@ -658,12 +737,15 @@ export function Rastreamento() {
             {(otimizada && !otimizada.erro ? otimizada.ordem || [] : []).map((p) => (
               p.lat != null && p.lng != null ? (
                 <Marker key={`otim-${p.entrega_id}`} position={[parseFloat(p.lat), parseFloat(p.lng)]} icon={numeroIcon(p.n)}>
-                  <Popup>
-                    <div style={{ fontSize: 12 }}>
-                      <strong>{p.n}) {p.cliente}</strong>
-                      {p.endereco ? <div>{p.endereco}</div> : null}
-                      <div className="text-muted">{p.km_etapa} km da parada anterior</div>
-                    </div>
+                  <Popup minWidth={220}>
+                    <ConteudoPopupEntrega
+                      dest={{ ...p, cliente: `${p.n}) ${p.cliente || 'Entrega'}` }}
+                      entregadorNome={(rotas.find((r) => r.entregador.id === Number(otimId)) || {}).entregador?.nome}
+                      onAtribuir={() => abrirAtribuicao(
+                        p,
+                        (rotas.find((r) => r.entregador.id === Number(otimId)) || {}).entregador,
+                      )}
+                    />
                   </Popup>
                 </Marker>
               ) : null
@@ -671,6 +753,59 @@ export function Rastreamento() {
           </MapContainer>
         </div>
       </div>
+
+      {atribuicao && (
+        <div className="modal-overlay" onMouseDown={(e) => e.stopPropagation()}>
+          <div className="modal" style={{ width: 400 }} onMouseDown={(e) => e.stopPropagation()}>
+            <button className="modal-close" type="button" onClick={() => setAtribuicao(null)} title="Fechar">✕</button>
+            <h3 style={{ marginTop: 0 }}>Atribuir entregador</h3>
+            <p className="fw-700" style={{ marginBottom: 4 }}>{atribuicao.cliente || 'Entrega'}</p>
+            <p className="text-sm text-muted" style={{ marginTop: 0 }}>
+              {[atribuicao.endereco, [atribuicao.cidade, atribuicao.uf].filter(Boolean).join('/')].filter(Boolean).join(' — ') || 'Sem endereço'}
+            </p>
+            <p className="text-sm">Entregador atual: <strong>{atribuicao.entregador_nome || 'Nenhum'}</strong></p>
+            <label className="text-sm" htmlFor="atribEntregador">Trocar entregador</label>
+            <select
+              id="atribEntregador"
+              className="input"
+              value={atribEntregadorId}
+              onChange={(e) => setAtribEntregadorId(e.target.value)}
+              style={{ margin: '6px 0 12px' }}
+            >
+              <option value="">Selecione o entregador...</option>
+              {listaEntregadores.map((e) => (
+                <option key={e.id} value={e.id}>{e.nome}</option>
+              ))}
+            </select>
+            {atribAviso && (
+              <p className="text-sm" style={{ color: atribAviso.tipo === 'sucesso' ? 'var(--success)' : 'var(--danger)' }}>
+                {atribAviso.msg}
+              </p>
+            )}
+            <div className="row wrap" style={{ justifyContent: 'space-between', gap: 8 }}>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                disabled={atribSalvando || !atribuicao.entregador_id}
+                onClick={() => {
+                  if (!window.confirm('Remover o entregador desta entrega?')) return
+                  gravarAtribuicao(null, false)
+                }}
+              >
+                Remover atribuição
+              </button>
+              <div className="row" style={{ gap: 8 }}>
+                <button type="button" className="btn btn-primary" disabled={atribSalvando || !atribEntregadorId} onClick={() => gravarAtribuicao(Number(atribEntregadorId), false)}>
+                  Aplicar
+                </button>
+                <button type="button" className="btn btn-primary" disabled={atribSalvando || !atribEntregadorId} onClick={() => gravarAtribuicao(Number(atribEntregadorId), true)}>
+                  Salvar e Fechar
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   )
 }

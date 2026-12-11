@@ -30,6 +30,10 @@ class EntregaModel(BaseModel):
     entregador_nome: str = ""
 
 
+class AtribuirEntregaBody(BaseModel):
+    entregador_id: Optional[int] = None
+
+
 class LocalizacaoModel(BaseModel):
     entregador_id: int
     lat: float
@@ -132,6 +136,25 @@ def update_status_entrega(entrega_id: int, status_entrega: str, user: dict = Dep
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Erro ao atualizar entrega: {str(e)}")
+
+
+@router.put("/{entrega_id}/entregador", status_code=status.HTTP_200_OK)
+def atribuir_entregador_entrega(entrega_id: int, payload: AtribuirEntregaBody, user: dict = Depends(get_current_cnpj)):
+    """Troca ou remove só a atribuição. Não abre a edição completa da venda."""
+    cnpj = user["cnpj"]
+    try:
+        resultado = entrega_service.atribuir_entregador_da_entrega(
+            cnpj, entrega_id, payload.entregador_id,
+        )
+        if resultado is None:
+            raise HTTPException(status_code=404, detail="Entrega não encontrada")
+        return {"sucesso": True, "dados": resultado}
+    except HTTPException:
+        raise
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Erro ao atribuir entregador: {str(e)}")
 
 
 # ---- Rastreamento ----
