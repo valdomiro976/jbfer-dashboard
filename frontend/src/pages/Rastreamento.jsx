@@ -259,57 +259,18 @@ export function Rastreamento() {
     try { mapRef.current && mapRef.current.closePopup() } catch { /* ignora */ }
   }
 
-  const gravarAtribuicao = async (entregadorId, fechar) => {
-    if (!atribuicao?.entrega_id) return
-    setAtribSalvando(true)
-    setAtribAviso(null)
-    try {
-      const { data } = await api.put(`/entregas/${atribuicao.entrega_id}/entregador`, {
-        entregador_id: entregadorId || null,
-      })
-      const novo = data.dados || {}
-      setAtribuicao((atual) => atual ? {
-        ...atual,
-        entregador_id: novo.entregador_id ?? null,
-        entregador_nome: novo.entregador_nome || '',
-      } : atual)
-      setAtribEntregadorId(novo.entregador_id != null ? String(novo.entregador_id) : '')
-      if (novo.entregador_id) {
-        const nid = Number(novo.entregador_id)
-        setMarcados((atual) => (atual.includes(nid) ? atual : [...atual, nid]))
-      }
-      setAtribAviso({ tipo: 'sucesso', msg: entregadorId ? 'Entregador atualizado.' : 'Atribuição removida.' })
-      loadRotas()
-      if (fechar) setAtribuicao(null)
-    } catch (e) {
-      setAtribAviso({ tipo: 'erro', msg: e.response?.data?.detail || e.message || 'Erro ao salvar' })
-    } finally {
-      setAtribSalvando(false)
-    }
-  }
-
-  const alternarEntregador = (id) => {
-    const n = Number(id)
-    setMarcados((atual) => {
-      if (atual.includes(n)) {
-        if (Number(otimId) === n) setOtimizada(null)
-        return atual.filter((x) => x !== n)
-      }
-      return [...atual, n]
-    })
-  }
-
-  // Otimiza a ordem de visita das entregas ativas do entregador marcado
-  const otimizarRota = async (id) => {
+  // Otimiza a ordem de visita das entregas ativas do entregador, a partir de
+  // um snapshot de rotas (para poder reotimizar logo após recarregar as rotas).
+  const otimizarRotaDados = async (id, rotasAtuais) => {
     const alvo = Number(id)
-    if (!alvo) return
+    if (!alvo) return null
     setOtimId(alvo)
-    const rota = rotas.find((r) => Number(r.entregador && r.entregador.id) === alvo)
+    const rota = rotasAtuais.find((r) => Number(r.entregador && r.entregador.id) === alvo)
     const destinos = (rota?.destinos || [])
       .filter((d) => d.entrega_id != null && d.lat != null && d.lng != null && !['entregue', 'cancelada'].includes(d.status))
     if (!destinos.length) {
       setOtimizada({ erro: 'Sem entregas com endereço no mapa para este entregador.' })
-      return
+      return null
     }
     const loc = rota?.localizacao
     const origem = loc && loc.lat != null && loc.lng != null
@@ -336,6 +297,7 @@ export function Rastreamento() {
         { timeout: 120000 },
       )
       setOtimizada(data.dados)
+      return data.dados
     } catch (e) {
       console.error('Erro ao otimizar rota:', e)
       const detail = e.response?.data?.detail
@@ -343,9 +305,71 @@ export function Rastreamento() {
         ? detail.map((d) => d?.msg || '').filter(Boolean).join('; ')
         : (detail || e.message || 'Falha ao otimizar a rota.')
       setOtimizada({ erro: msg })
+      return null
     } finally {
       setOtimizando(false)
     }
+  }
+
+  const otimizarRota = (id) => otimizarRotaDados(id, rotas)
+
+  const gravarAtribuicao = async (entregadorId, fechar) => {
+    if (!atribuicao?.entrega_id) return
+    setAtribSalvando(true)
+    setAtribAviso(null)
+    const antigoId = atribuicao.entregador_id != null ? Number(atribuicao.entregador_id) : null
+    const otimAtivo = otimizada && !otimizada.erro ? Number(otimId) : null
+    try {
+      const { data } = await api.put(`/entregas/${atribuicao.entrega_id}/entregador`, {
+        entregador_id: entregadorId || null,
+      })
+      const novo = data.dados || {}
+      const novoId = novo.entregador_id != null ? Number(novo.entregador_id) : null
+      setAtribuicao((atual) => atual ? {
+        ...atual,
+        entregador_id: novo.entregador_id ?? null,
+        entregador_nome: novo.entregador_nome || '',
+      } : atual)
+      setAtribEntregadorId(novo.entregador_id != null ? String(novo.entregador_id) : '')
+      if (novoId) {
+        setMarcados((atual) => (atual.includes(novoId) ? atual : [...atual, novoId]))
+      }
+      setAtribAviso({ tipo: 'sucesso', msg: entregadorId ? 'Entregador atualizado.' : 'Atribuição removida.' })
+
+      // Recarrega as rotas com os dados já gravados.
+      let rotasFrescas = rotas
+      try {
+        const { data: rd } = await api.get('/entregas/rotas', { timeout: 120000 })
+        rotasFrescas = rd.dados || []
+        setRotas(rotasFrescas)
+        setRotasVersao((v) => (v || 0) + 1)
+      } catch (e) {
+        console.error('Erro ao recarregar rotas:', e)
+      }
+
+      // Reotimiza automaticamente o entregador cuja rota estava em exibição,
+      // se a mudança o afetou (era o entregador antigo ou o novo).
+      if (otimAtivo && (otimAtivo === antigoId || otimAtivo === novoId)) {
+        await otimizarRotaDados(otimAtivo, rotasFrescas)
+      }
+
+      if (fechar) setAtribuicao(null)
+    } catch (e) {
+      setAtribAviso({ tipo: 'erro', msg: e.response?.data?.detail || e.message || 'Erro ao salvar' })
+    } finally {
+      setAtribSalvando(false)
+    }
+  }
+
+  const alternarEntregador = (id) => {
+    const n = Number(id)
+    setMarcados((atual) => {
+      if (atual.includes(n)) {
+        if (Number(otimId) === n) setOtimizada(null)
+        return atual.filter((x) => x !== n)
+      }
+      return [...atual, n]
+    })
   }
 
   useEffect(() => {
