@@ -209,7 +209,6 @@ export function Rastreamento() {
   const [mostrarRotas, setMostrarRotas] = useState(true)
   const [mostrarAlternativas, setMostrarAlternativas] = useState(false)
   const [corRota, setCorRota] = useState('#1a73e8')
-  const [dashedRota, setDashedRota] = useState(false)
   const [corPorEntregador, setCorPorEntregador] = useState(false)
   const [selecionadoId, setSelecionadoId] = useState(null)
   const [popupTarget, setPopupTarget] = useState(null)
@@ -673,16 +672,6 @@ export function Rastreamento() {
                       </div>
                     </label>
                   )}
-
-                  <label className="row" style={{ gap: 6, cursor: 'pointer' }}>
-                    <input
-                      type="checkbox"
-                      checked={dashedRota}
-                      onChange={(e) => setDashedRota(e.target.checked)}
-                      style={{ accentColor: 'var(--accent)' }}
-                    />
-                    <span className="text-sm">Tracejada</span>
-                  </label>
                 </>
               )}
 
@@ -847,7 +836,6 @@ export function Rastreamento() {
                               corBorda={ROTA_BORDA}
                               peso={7}
                               pesoBorda={13}
-                              dash={dashedRota ? '12 10' : undefined}
                               opacity={0.95}
                             />
                             {rotulo && meio && (
