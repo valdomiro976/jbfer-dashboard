@@ -138,7 +138,7 @@ function FitSelecao({ pontos, chave }) {
   return null
 }
 
-function ConteudoPopupEntrega({ dest, entregadorNome, onAtribuir, onAlternativas }) {
+function ConteudoPopupEntrega({ dest, entregadorNome, onAtribuir }) {
   const endereco = [dest.endereco, [dest.cidade, dest.uf].filter(Boolean).join('/')].filter(Boolean).join(' — ')
   const rotaTxt = fmtRota(dest.distancia_km, dest.duracao_min)
   return (
@@ -164,21 +164,6 @@ function ConteudoPopupEntrega({ dest, entregadorNome, onAtribuir, onAlternativas
       >
         Trocar entregador
       </button>
-      {onAlternativas && (
-        <button
-          type="button"
-          className="btn btn-ghost"
-          style={{ marginTop: 6, width: '100%', padding: '6px 8px', fontSize: 12 }}
-          onMouseDown={(e) => e.stopPropagation()}
-          onClick={(e) => {
-            e.preventDefault()
-            e.stopPropagation()
-            onAlternativas()
-          }}
-        >
-          Rotas alternativas
-        </button>
-      )}
     </div>
   )
 }
@@ -198,7 +183,7 @@ export function Rastreamento() {
   const [atribEntregadorId, setAtribEntregadorId] = useState('')
   const [atribAviso, setAtribAviso] = useState(null)
   const [atribSalvando, setAtribSalvando] = useState(false)
-  const [altRotas, setAltRotas] = useState(null)
+  const [alternativasMap, setAlternativasMap] = useState({})
   const [mostrarRotas, setMostrarRotas] = useState(true)
   const [mostrarAlternativas, setMostrarAlternativas] = useState(false)
   const [corRota, setCorRota] = useState('#6366f1')
@@ -300,20 +285,36 @@ export function Rastreamento() {
     try { mapRef.current && mapRef.current.closePopup() } catch { /* ignora */ }
   }
 
-  const carregarAlternativas = async (entregaId) => {
-    setAltRotas({ entregaId, carregando: true, dados: null })
-    try {
-      const { data } = await api.get(`/entregas/${entregaId}/rotas-alternativas`, { timeout: 60000 })
-      setAltRotas({ entregaId, carregando: false, dados: data.dados })
-    } catch (e) {
-      setAltRotas({
-        entregaId,
-        carregando: false,
-        dados: null,
-        erro: e.response?.data?.detail || e.message || 'Erro ao buscar alternativas',
+  const carregarTodasAlternativas = async () => {
+    // Entregas elegíveis: têm entregador com GPS (origem) e coordenadas no mapa.
+    const ids = []
+    rotas.forEach((rota) => {
+      if (!rota.localizacao || rota.localizacao.lat == null || rota.localizacao.lng == null) return
+      ;(rota.destinos || []).forEach((d) => {
+        if (d.entrega_id != null && d.lat != null && d.lng != null) ids.push(d.entrega_id)
       })
-    }
+    })
+    const unicos = [...new Set(ids)]
+    const novo = {}
+    await Promise.all(unicos.map(async (id) => {
+      try {
+        const { data } = await api.get(`/entregas/${id}/rotas-alternativas`, { timeout: 60000 })
+        if (data.dados && !data.dados.erro && data.dados.alternativas) novo[id] = data.dados
+      } catch (e) {
+        console.error('Erro ao carregar alternativas da entrega', id, e)
+      }
+    }))
+    setAlternativasMap(novo)
   }
+
+  useEffect(() => {
+    if (mostrarAlternativas) {
+      carregarTodasAlternativas()
+    } else {
+      setAlternativasMap({})
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mostrarAlternativas, rotasVersao])
 
   // Otimiza a ordem de visita das entregas ativas do entregador, a partir de
   // um snapshot de rotas (para poder reotimizar logo após recarregar as rotas).
@@ -684,33 +685,33 @@ export function Rastreamento() {
               </label>
             </div>
           </div>
-        </div>
 
-        {otimizada && !otimizada.erro && (
-          <div className="card" style={{ marginBottom: 16, padding: 16 }}>
-            <div className="row space-between wrap" style={{ gap: 10, alignItems: 'center' }}>
-              <strong>Rota otimizada — {otimizada.distancia_km} km{otimizada.km_roteada === false ? ' (linha reta)' : ''}</strong>
-              <button
-                onClick={() => setOtimizada(null)}
-                style={{ padding: '4px 10px', borderRadius: 8, border: '1px solid var(--border, #ccc)', background: 'rgba(255,255,255,0.1)', color: '#fff', cursor: 'pointer' }}
-              >
-                Limpar
-              </button>
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, marginTop: 8 }}>
-              {(otimizada.ordem || []).map((p, i) => (
-                <div key={p.entrega_id} style={{ padding: '8px 12px', background: 'rgba(255,255,255,0.04)', borderRadius: 8, fontSize: 13 }}>
-                  <strong>{p.n}. {p.cliente}</strong>{p.endereco ? ` — ${p.endereco}` : ''} <span className="text-muted">(+{p.km_etapa} km {i === 0 ? 'do ponto inicial' : 'da anterior'})</span>
-                </div>
-              ))}
-            </div>
-            {(otimizada.nao_geolocalizadas || []).length > 0 && (
-              <div className="text-sm" style={{ color: 'var(--warning)', marginTop: 6 }}>
-                Sem localização (fora da rota): entregas {otimizada.nao_geolocalizadas.join(', ')}
+          {otimizada && !otimizada.erro && (
+            <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--border)' }}>
+              <div className="row space-between wrap" style={{ gap: 10, alignItems: 'center' }}>
+                <strong>Rota otimizada — {otimizada.distancia_km} km{otimizada.km_roteada === false ? ' (linha reta)' : ''}</strong>
+                <button
+                  onClick={() => setOtimizada(null)}
+                  style={{ padding: '4px 10px', borderRadius: 8, border: '1px solid var(--border, #ccc)', background: 'rgba(255,255,255,0.1)', color: '#fff', cursor: 'pointer' }}
+                >
+                  Limpar
+                </button>
               </div>
-            )}
-          </div>
-        )}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, marginTop: 8 }}>
+                {(otimizada.ordem || []).map((p, i) => (
+                  <div key={p.entrega_id} style={{ padding: '8px 12px', background: 'rgba(255,255,255,0.04)', borderRadius: 8, fontSize: 13 }}>
+                    <strong>{p.n}. {p.cliente}</strong>{p.endereco ? ` — ${p.endereco}` : ''} <span className="text-muted">(+{p.km_etapa} km {i === 0 ? 'do ponto inicial' : 'da anterior'})</span>
+                  </div>
+                ))}
+              </div>
+              {(otimizada.nao_geolocalizadas || []).length > 0 && (
+                <div className="text-sm" style={{ color: 'var(--warning)', marginTop: 6 }}>
+                  Sem localização (fora da rota): entregas {otimizada.nao_geolocalizadas.join(', ')}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
         {otimizada && otimizada.erro && (
           <div className="card" style={{ marginBottom: 16, padding: 12, color: 'var(--danger)' }}>
             {otimizada.erro} <button onClick={() => setOtimizada(null)} style={{ marginLeft: 8, cursor: 'pointer' }}>OK</button>
@@ -879,21 +880,23 @@ export function Rastreamento() {
               ) : null
             ))}
 
-            {/* Rotas alternativas (caminhos possiveis) da entrega selecionada */}
-            {mostrarAlternativas && altRotas && altRotas.dados && (altRotas.dados.alternativas || []).map((alt, i) => {
-              const pts = (alt.pontos || []).map((p) => [parseFloat(p[0]), parseFloat(p[1])])
-              if (pts.length < 2) return null
-              const meio = pontoMedio(pts)
-              const coresAlt = ['#f59e0b', '#8b5cf6', '#22d3ee']
-              const cor = coresAlt[i % coresAlt.length]
-              const rotulo = (altRotas.dados.alternativas.length > 1 ? `Alternativa ${i + 1} · ` : '') + fmtRota(alt.km, alt.min)
-              return (
-                <div key={`alt-${altRotas.entregaId}-${i}`}>
-                  <Polyline positions={pts} pathOptions={{ color: cor, weight: 4, opacity: 0.8, dashArray: '5 7' }} />
-                  {meio && rotulo && <Marker position={meio} icon={rotuloIcon(rotulo)} interactive={false} />}
-                </div>
-              )
-            })}
+            {/* Rotas alternativas (caminhos possiveis) das entregas com origem */}
+            {mostrarAlternativas && Object.values(alternativasMap).map((dados, gi) =>
+              (dados.alternativas || []).map((alt, i) => {
+                const pts = (alt.pontos || []).map((p) => [parseFloat(p[0]), parseFloat(p[1])])
+                if (pts.length < 2) return null
+                const meio = pontoMedio(pts)
+                const coresAlt = ['#f59e0b', '#8b5cf6', '#22d3ee']
+                const cor = coresAlt[(gi + i) % coresAlt.length]
+                const rotulo = (dados.alternativas.length > 1 ? `Alternativa ${i + 1} · ` : '') + fmtRota(alt.km, alt.min)
+                return (
+                  <div key={`alt-${gi}-${i}`}>
+                    <Polyline positions={pts} pathOptions={{ color: cor, weight: 4, opacity: 0.8, dashArray: '5 7' }} />
+                    {meio && rotulo && <Marker position={meio} icon={rotuloIcon(rotulo)} interactive={false} />}
+                  </div>
+                )
+              })
+            )}
           </MapContainer>
         </div>
       </div>
