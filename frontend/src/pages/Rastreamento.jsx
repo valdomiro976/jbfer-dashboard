@@ -200,6 +200,7 @@ export function Rastreamento() {
   const [atribSalvando, setAtribSalvando] = useState(false)
   const [altRotas, setAltRotas] = useState(null)
   const [mostrarRotas, setMostrarRotas] = useState(true)
+  const [mostrarAlternativas, setMostrarAlternativas] = useState(false)
   const [corRota, setCorRota] = useState('#6366f1')
   const [dashedRota, setDashedRota] = useState(false)
   const [corPorEntregador, setCorPorEntregador] = useState(true)
@@ -671,6 +672,16 @@ export function Rastreamento() {
                 />
                 <span className="text-sm">Auto (15s)</span>
               </label>
+
+              <label className="row" style={{ gap: 6, cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={mostrarAlternativas}
+                  onChange={(e) => setMostrarAlternativas(e.target.checked)}
+                  style={{ accentColor: 'var(--accent)' }}
+                />
+                <span className="text-sm" style={{ fontWeight: 600 }}>Mostrar rotas alternativas</span>
+              </label>
             </div>
           </div>
         </div>
@@ -823,7 +834,7 @@ export function Rastreamento() {
                                 dest={dest}
                                 entregadorNome={ent.nome}
                                 onAtribuir={() => abrirAtribuicao(dest, ent)}
-                                onAlternativas={() => carregarAlternativas(dest.entrega_id)}
+                                onAlternativas={mostrarAlternativas ? () => carregarAlternativas(dest.entrega_id) : undefined}
                               />
                             </Popup>
                           </Marker>
@@ -869,13 +880,13 @@ export function Rastreamento() {
             ))}
 
             {/* Rotas alternativas (caminhos possiveis) da entrega selecionada */}
-            {altRotas && altRotas.dados && (altRotas.dados.alternativas || []).map((alt, i) => {
+            {mostrarAlternativas && altRotas && altRotas.dados && (altRotas.dados.alternativas || []).map((alt, i) => {
               const pts = (alt.pontos || []).map((p) => [parseFloat(p[0]), parseFloat(p[1])])
               if (pts.length < 2) return null
               const meio = pontoMedio(pts)
               const coresAlt = ['#f59e0b', '#8b5cf6', '#22d3ee']
               const cor = coresAlt[i % coresAlt.length]
-              const rotulo = (altRotas.dados.alternativas.length > 1 ? `Alt ${i + 1} · ` : '') + fmtRota(alt.km, alt.min)
+              const rotulo = (altRotas.dados.alternativas.length > 1 ? `Alternativa ${i + 1} · ` : '') + fmtRota(alt.km, alt.min)
               return (
                 <div key={`alt-${altRotas.entregaId}-${i}`}>
                   <Polyline positions={pts} pathOptions={{ color: cor, weight: 4, opacity: 0.8, dashArray: '5 7' }} />
