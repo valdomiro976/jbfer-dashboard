@@ -54,6 +54,20 @@ function fmtRota(km, min) {
   return s
 }
 
+function pontoMedio(positions) {
+  if (!positions || positions.length < 2) return null
+  return positions[Math.floor(positions.length / 2)]
+}
+
+// Rótulo fixo no trajeto (usado nas rotas alternativas)
+const rotuloIcon = (texto) =>
+  L.divIcon({
+    className: 'rotulo-rota',
+    html: `<span>${texto}</span>`,
+    iconSize: [0, 0],
+    iconAnchor: [0, 0],
+  })
+
 // Cores no estilo Google Maps
 const ROTA_COR = '#1a73e8'      // azul escuro (rota principal)
 const ROTA_BORDA = '#000000'    // contorno preto
@@ -889,6 +903,8 @@ export function Rastreamento() {
               (dados.alternativas || []).map((alt, i) => {
                 const pts = (alt.pontos || []).map((p) => [parseFloat(p[0]), parseFloat(p[1])])
                 if (pts.length < 2) return null
+                const meio = pontoMedio(pts)
+                const rotulo = `Alternativa ${i + 1} · ` + fmtRota(alt.km, alt.min)
                 return (
                   <div key={`alt-${gi}-${i}`}>
                     <PolylineRota
@@ -899,6 +915,7 @@ export function Rastreamento() {
                       pesoBorda={10}
                       opacity={0.9}
                     />
+                    {meio && rotulo && <Marker position={meio} icon={rotuloIcon(rotulo)} interactive={false} />}
                   </div>
                 )
               })
